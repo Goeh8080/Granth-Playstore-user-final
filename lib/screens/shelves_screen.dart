@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../widgets/search_suggest.dart';
 
 import '../models/models.dart';
 import '../models/structure.dart';
@@ -408,7 +409,7 @@ class _FolderScreenState extends State<_FolderScreen> with LivePanel {
                 : folderPic('folder:${group.id}', 44, GroupIcon(group.icon, size: 44), iconKey: group.icon),
             tools: Tools(
               grid: GridSwitch(locked: UiPrefs.I.gridLocked(searching ? 'granths' : 'shelves'), options: const [1, 2, 3], value: cols, onChanged: (v) => UiPrefs.I.setCols(Store.kGranthCols, v)),
-              search: SearchField(placeholder: 'सभी ग्रंथों में खोजें', initial: _query, onChanged: (q) {
+              search: SearchField(placeholder: 'सभी ग्रंथों में खोजें', initial: _query, suggestions: granthSuggestions, onChanged: (q) {
                 Places.setQuery(_place, q);
                 setState(() => _query = q);
               }),

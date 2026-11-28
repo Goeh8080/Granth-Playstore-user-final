@@ -225,6 +225,71 @@ class SearchDoc {
   final String roman;
   final String skel;
   final List<String> tokens;
+
+  /// CP5: Hinglish phonetic keys of the whole text and of each word (built on first use).
+  late final String phon = phoneticKey(roman);
+  late final List<String> phonWords = [for (final w in roman.split(' ')) if (w.isNotEmpty) phoneticKey(w)];
+}
+
+final RegExp _nonLatin = RegExp(r'[^a-z]');
+final RegExp _vowels = RegExp(r'[aeiouy]');
+final RegExp _soft = RegExp(r'[aeiouyh]');
+final RegExp _doubles = RegExp(r'(.)\1+');
+
+/// CP5 — a sound-alike key for Hinglish typing: "geeta" = "gita" = गीता, "satlok" = सतलोक
+/// ("satalok"), "bhagwad" = "bhagavad", "kabeer" = कबीर, "gyan" = ज्ञान, "granth" = "grnth",
+/// "shri" = "sri", "bible" ≈ बाइबल. Aspirates, sibilants, v/w/b-v, z/j, vowels and double
+/// letters fold together; the first letter keeps its vowel so "a…" words stay apart.
+String phoneticKey(String input) {
+  var s = foldLatin(input.toLowerCase()).replaceAll(_nonLatin, '');
+  if (s.isEmpty) return '';
+  s = s
+      .replaceAll('jny', 'gy')
+      .replaceAll('gny', 'gy')
+      .replaceAll('dny', 'gy')
+      .replaceAll('ksh', 'x')
+      .replaceAll('chh', 'c')
+      .replaceAll('ch', 'c')
+      .replaceAll('sh', 's')
+      .replaceAll('z', 'j')
+      .replaceAll('ck', 'k')
+      .replaceAll('rh', 'r')
+      .replaceAllMapped(RegExp(r'([bdgkpt])h'), (m) => m[1]!)
+      .replaceAll('le', 'l');
+  final head = s[0];
+  final rest = s.substring(1).replaceAll(_soft, ''); // "brahma" = "bramha"
+  return (_vowels.hasMatch(head) ? 'a$rest' : head + rest).replaceAllMapped(_doubles, (m) => m[1]!);
+}
+
+/// CP5: rows whose phonetic key holds the query's (as a word start, or anywhere in the joined
+/// text for keys of 4+ sounds — "bhagwad" inside "shrimadbhagavadgita"), by position.
+List<T> _phoneticRows<T>(List<T> rows, String query, SearchDoc Function(T) doc) {
+  final words = [for (final w in foldLatin(transliterate(query)).split(' ')) if (w.isNotEmpty) phoneticKey(w)].where((w) => w.length >= 2).toList();
+  if (words.isEmpty) return const [];
+  final joined = words.join();
+  final hits = <MapEntry<T, int>>[];
+  for (final row in rows) {
+    final d = doc(row);
+    final flat = d.phon;
+    var at = joined.length >= 4 ? flat.indexOf(joined) : -1;
+    if (at < 0) {
+      // every query word starts some word of the row
+      var all = true;
+      var first = -1;
+      for (final w in words) {
+        final i = d.phonWords.indexWhere((x) => x.startsWith(w));
+        if (i < 0) {
+          all = false;
+          break;
+        }
+        if (first < 0) first = i;
+      }
+      if (all) at = 500 + first;
+    }
+    if (at >= 0) hits.add(MapEntry(row, at));
+  }
+  _stableSort(hits, (x, y) => x.value.compareTo(y.value));
+  return [for (final h in hits) h.key];
 }
 
 /// `Nn`
@@ -342,7 +407,11 @@ List<T> searchRows<T>(List<T> rows, String query, SearchDoc Function(T) doc) {
   final plan = QueryPlan(r);
   final scored = rows.map((e) => MapEntry(e, scorePlan(plan, doc(e)))).where((e) => e.value > 0).toList();
   _stableSort(scored, (x, y) => y.value.compareTo(x.value));
-  return scored.map((e) => e.key).toList();
+  // CP5: sound-alike (Hinglish) hits first, then the fuzzy ones they missed.
+  final sounds = _phoneticRows(rows, r, doc);
+  if (sounds.isEmpty) return scored.map((e) => e.key).toList();
+  final seen = Set<T>.identity()..addAll(sounds);
+  return [...sounds, for (final e in scored) if (!seen.contains(e.key)) e.key];
 }
 
 /// `Rn`

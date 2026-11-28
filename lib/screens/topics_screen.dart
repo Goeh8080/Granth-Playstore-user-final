@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/order.dart';
+import '../widgets/search_suggest.dart';
 import '../services/pdf_queue.dart';
 import '../services/search.dart';
 import '../services/storage.dart';
@@ -75,7 +76,7 @@ class _TopicsPanelState extends State<TopicsPanel> with LivePanel {
             ),
             tools: Tools(
               grid: GridSwitch(locked: UiPrefs.I.gridLocked('topics'), options: const [1, 2], value: cols, onChanged: (v) => UiPrefs.I.setCols(Store.kTopicCols, v)),
-              search: SearchField(placeholder: 'विषय खोजें — mans, गीता, मृत्यु', initial: _q, onChanged: (v) { Places.setQuery('topic-list-place', v); setState(() => _q = v); }),
+              search: SearchField(placeholder: 'विषय खोजें — mans, गीता, मृत्यु', initial: _q, suggestions: topicSuggestions, onChanged: (v) { Places.setQuery('topic-list-place', v); setState(() => _q = v); }),
             ),
           ),
         ),

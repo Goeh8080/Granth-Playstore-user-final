@@ -826,10 +826,26 @@ class GridSwitch extends StatelessWidget {
   }
 }
 
+/// CP5: one row of the search bar's tap-open list: title, its description and what opens.
+class SearchSuggestion {
+  const SearchSuggestion({required this.id, required this.title, this.description = '', this.kind = '', required this.onOpen});
+  final String id;
+  final String title;
+  final String description;
+
+  /// Small label at the end ("विषय", "ग्रंथ", "प्रमाण").
+  final String kind;
+  final VoidCallback onOpen;
+}
+
 /// `.form-control` search input with the saffron focus ring.
 class SearchField extends StatefulWidget {
-  const SearchField({super.key, required this.placeholder, required this.onChanged, this.initial = '', this.debounce = const Duration(milliseconds: 200), this.rounded = false, this.onFilter});
+  const SearchField({super.key, required this.placeholder, required this.onChanged, this.initial = '', this.debounce = const Duration(milliseconds: 200), this.rounded = false, this.onFilter, this.suggestions});
   final String placeholder;
+
+  /// CP5 (Goutam): tapping the bar opens a full scrollable list under it — every row with its
+  /// description, narrowed as you type (Hinglish works) — and tapping a row opens it.
+  final List<SearchSuggestion> Function(String query)? suggestions;
 
   /// t368: the rounded cream search bar with a search icon (Granth tab).
   final bool rounded;
@@ -851,8 +867,24 @@ class _SearchFieldState extends State<SearchField> {
   final FocusNode _f = FocusNode();
   Timer? _t;
   late String _sent = widget.initial;
+  final _link = LayerLink();
+  final _portal = OverlayPortalController();
+  double _width = 300;
+
+  /// CP5: the list opens on a tap on the bar (not on focus alone) and closes on a pick, on
+  /// "search", or when the bar loses focus.
+  void _openList() {
+    if (widget.suggestions == null || _portal.isShowing) return;
+    _portal.show();
+    setState(() {});
+  }
+
+  void _closeList() {
+    if (_portal.isShowing) _portal.hide();
+  }
 
   void _changed(String v) {
+    if (_portal.isShowing) setState(() {});
     _t?.cancel();
     if (v.trim().isEmpty || widget.debounce == Duration.zero) {
       _emit(v);
@@ -873,6 +905,7 @@ class _SearchFieldState extends State<SearchField> {
     super.initState();
     _f.addListener(() {
       if (!_f.hasFocus) {
+        _closeList();
         _emit(_c.text);
         SearchHistory.remember(_c.text);
       }
@@ -905,28 +938,17 @@ class _SearchFieldState extends State<SearchField> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LookBuilder(builder: (context, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      decoration: focus ? base : themedSurface(base, maxRadius: rounded ? 999 : 14),
-      child: _decorate(TextField(
-        controller: _c,
-        focusNode: _f,
-        onChanged: _changed,
-        onSubmitted: (v) { _emit(v); SearchHistory.remember(v); },
-        onTapOutside: (_) => _f.unfocus(),
-        style: GText.sans(size: rounded ? 14.5 : 16, color: GColors.text),
-        cursorColor: GColors.saffron,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          hintText: widget.placeholder,
-          hintStyle: GText.sans(size: rounded ? 14.5 : 16, color: GColors.muted.withValues(alpha: 0.8)),
-          // v2 (ref1–3): the Granth tab's rounded bar is compact (≈42 dp tall).
-          contentPadding: EdgeInsets.symmetric(horizontal: rounded ? 4 : 14, vertical: rounded ? 11 : 11),
-        ),
-      )),
-    )),
+        if (widget.suggestions != null)
+          LayoutBuilder(builder: (context, c) {
+            _width = c.maxWidth;
+            return OverlayPortal(
+              controller: _portal,
+              overlayChildBuilder: _list,
+              child: CompositedTransformTarget(link: _link, child: _box(focus, rounded, base)),
+            );
+          })
+        else
+          _box(focus, rounded, base),
         // The last 5 searches, under the box while it is focused: tap = search again, × = forget
         // one, "मिटाएँ" = forget all. A tap region of the field, so tapping a chip does not first
         // unfocus the box (which hid the chips before the tap landed).
@@ -974,6 +996,100 @@ class _SearchFieldState extends State<SearchField> {
             ),
           ),
       ]);
+  }
+
+  Widget _box(bool focus, bool rounded, BoxDecoration base) => LookBuilder(builder: (context, _) => AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: focus ? base : themedSurface(base, maxRadius: rounded ? 999 : 14),
+      child: _decorate(TextField(
+        controller: _c,
+        focusNode: _f,
+        onChanged: _changed,
+        onTap: _openList,
+        onSubmitted: (v) { _closeList(); _emit(v); SearchHistory.remember(v); },
+        onTapOutside: (_) => _f.unfocus(),
+        style: GText.sans(size: rounded ? 14.5 : 16, color: GColors.text),
+        cursorColor: GColors.saffron,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: widget.placeholder,
+          hintStyle: GText.sans(size: rounded ? 14.5 : 16, color: GColors.muted.withValues(alpha: 0.8)),
+          // v2 (ref1–3): the Granth tab's rounded bar is compact (≈42 dp tall).
+          contentPadding: EdgeInsets.symmetric(horizontal: rounded ? 4 : 14, vertical: rounded ? 11 : 11),
+        ),
+      )),
+    ));
+
+  /// CP5: the floating list under the bar.
+  Widget _list(BuildContext context) {
+    final rows = widget.suggestions!(_c.text);
+    final media = MediaQuery.of(context);
+    final maxH = math.max(160.0, math.min(440.0, media.size.height * 0.55 - media.viewInsets.bottom * 0.5));
+    return CompositedTransformFollower(
+      link: _link,
+      targetAnchor: Alignment.bottomLeft,
+      offset: const Offset(0, 6),
+      showWhenUnlinked: false,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: TextFieldTapRegion(
+          child: Material(
+            key: const ValueKey('search-suggest'),
+            color: GColors.paper,
+            elevation: 10,
+            shadowColor: GColors.maroon.withValues(alpha: 0.25),
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              width: _width,
+              constraints: BoxConstraints(maxHeight: maxH),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: GColors.creamDark)),
+              child: rows.isEmpty
+                  ? Padding(padding: const EdgeInsets.all(16), child: Text('कुछ नहीं मिला', style: GText.sans(size: 14, color: GColors.muted)))
+                  : Scrollbar(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        shrinkWrap: true,
+                        itemCount: rows.length,
+                        separatorBuilder: (_, _) => Divider(height: 1, indent: 14, endIndent: 14, color: GColors.creamDark.withValues(alpha: 0.7)),
+                        itemBuilder: (context, i) {
+                          final r = rows[i];
+                          return InkWell(
+                            key: ValueKey('search-suggest-${r.id}'),
+                            onTap: () {
+                              _closeList();
+                              _f.unfocus();
+                              r.onOpen();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                
+                                Expanded(
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text('${i + 1}. ${r.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 14.5, weight: FontWeight.w700, color: GColors.maroon, height: 1.3)),
+                                    if (r.description.trim().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(r.description.trim(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 12.5, color: GColors.brown, height: 1.35)),
+                                      ),
+                                  ]),
+                                ),
+                                if (r.kind.isNotEmpty)
+                                  Padding(padding: const EdgeInsets.only(left: 8, top: 2), child: Text(r.kind, style: GText.sans(size: 11, weight: FontWeight.w700, color: GColors.muted))),
+                              ]),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

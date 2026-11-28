@@ -8,6 +8,7 @@ import '../services/api.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/order.dart';
+import '../widgets/search_suggest.dart';
 import '../services/search.dart';
 import '../services/shelves.dart';
 import '../services/storage.dart';
@@ -99,6 +100,7 @@ class _GranthsPanelState extends State<GranthsPanel> with LivePanel {
     final search = SearchField(
       placeholder: 'ग्रंथ का नाम — gita, kabir',
       initial: _q,
+      suggestions: granthSuggestions,
       onFilter: root ? () => showGranthViewSheet(context) : null,
       onChanged: (v) { Places.setQuery(widget.placeKey, v); setState(() => _q = v); },
     );

@@ -178,4 +178,51 @@ void main() {
     expect(find.byKey(const ValueKey('legal-privacy')), findsOneWidget);
     FlutterError.onError = old;
   });
+
+  testWidgets('t478 fresh install: chooser shows on the FIRST screen (dashboard), no Granth-tab visit needed; never again after a choice', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t, 20);
+    expect(AppNav.I.route.panel, Panel.dashboard, reason: 'the app opens on the dashboard');
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('granth-view-folders')));
+    await settle(t, 10);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+    expect(Store.I.getString(granthViewKey), 'folders');
+    AppNav.I.go('#/granths');
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+    // "Restart": a new app tree on the same saved settings.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+  });
+
+  testWidgets('t478 existing 1.0.1 user with a saved view is NOT asked again (on any first screen)', (t) async {
+    await Store.I.setString(granthViewKey, 'list'); // what 1.0.1 left behind
+    await t.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+    expect(Store.I.getString(granthViewKey), 'list');
+  });
+
+  testWidgets('t478 Granth tab filter sheet shows the same two looping videos as Settings', (t) async {
+    await t.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await setGranthView('folders');
+    await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t, 3);
+    AppNav.I.go('#/granths');
+    await settle(t, 20);
+    await t.tap(find.byKey(const ValueKey('search-filter')));
+    await settle(t, 8);
+    expect(find.byKey(const ValueKey('granth-view-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('granth-view-video-folders')), findsOneWidget);
+    expect(find.byKey(const ValueKey('granth-view-video-list')), findsOneWidget);
+  });
 }

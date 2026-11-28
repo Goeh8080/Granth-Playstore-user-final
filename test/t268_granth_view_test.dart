@@ -26,6 +26,7 @@ void main() {
     double scale = 1.3,
     double height = 640,
     bool disableAnimations = false,
+    bool asker = true,
   }) async {
     if (Platform.environment['PREVIEW_DIR'] != null) {
       await t.runAsync(() async {
@@ -62,9 +63,12 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           home: Scaffold(
-            body: CustomScrollView(
-              slivers: [ShelvesPanel(route: GRoute.parse(route))],
-            ),
+            body: Stack(children: [
+              CustomScrollView(
+                slivers: [ShelvesPanel(route: GRoute.parse(route))],
+              ),
+              if (asker) const GranthViewAsker(), // t478: the one-time question lives in the app shell
+            ]),
           ),
         ),
       ),
@@ -148,7 +152,8 @@ void main() {
   });
 
   testWidgets('deep granth links do not trigger first-use choice', (t) async {
-    await boot(t, '#/granths?all=1');
+    // the list screen itself never asks (the shell's GranthViewAsker does, once)
+    await boot(t, '#/granths?all=1', asker: false);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
     expect(Store.I.getString('granth-view-mode'), isNull);
   });

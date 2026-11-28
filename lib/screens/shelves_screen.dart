@@ -440,9 +440,9 @@ class _FolderScreenState extends State<_FolderScreen> with LivePanel {
 }
 
 
-/// Only the root Granth section asks this, never dashboard or a deep link.
-/// t368: asked once ever (kept after logout); changed later in Settings → ग्रंथ दृश्य or with
-/// the search bar's filter button. When the admin forces a view, the chooser is skipped entirely.
+/// The root Granth section (folders or one list). The one-time question is [GranthViewAsker]
+/// (app shell, t478); the view changes later in Settings → ग्रंथ दृश्य or with the search
+/// bar's filter button.
 class _RootGranths extends StatefulWidget {
   const _RootGranths();
   @override
@@ -451,6 +451,51 @@ class _RootGranths extends StatefulWidget {
 
 class _RootGranthsState extends State<_RootGranths> {
   String get _mode => granthViewMode();
+
+  @override
+  void initState() {
+    super.initState();
+    RemoteConfig.I.addListener(_cfg);
+    granthViewChanged.addListener(_changed);
+  }
+
+  void _cfg() {
+    if (mounted) setState(() {});
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    granthViewChanged.removeListener(_changed);
+    RemoteConfig.I.removeListener(_cfg);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SliverMainAxisGroup(slivers: [
+        GranthsPanel(
+          key: ValueKey('root-$_mode'),
+          placeKey: _mode == 'folders' ? 'religions-place' : 'granth-list-place',
+          idle: _mode == 'folders' ? (context, dx, ledger) => _ReligionFolders(dx: dx, ledger: ledger) : null,
+        ),
+      ]);
+}
+
+/// t478 — the one-time "फ़ोल्डर / सभी ग्रंथ" question. It lives in the app shell (not in the
+/// Granth tab), so a new install is asked on the first screen after sign-in, whichever tab it
+/// opens on (the app opens on the dashboard). It asks again on a later frame if the popup was
+/// lost (another popup on top, splash, sign-in) until a choice is saved; once saved
+/// it never asks again (the saved choice, `granth-view-mode`, is the only mark — as before). An admin-forced view skips it.
+class GranthViewAsker extends StatefulWidget {
+  const GranthViewAsker({super.key});
+  @override
+  State<GranthViewAsker> createState() => _GranthViewAskerState();
+}
+
+class _GranthViewAskerState extends State<GranthViewAsker> {
   bool _asking = false;
   Timer? _retry;
 
@@ -458,7 +503,6 @@ class _RootGranthsState extends State<_RootGranths> {
   void initState() {
     super.initState();
     RemoteConfig.I.addListener(_cfg);
-    granthViewChanged.addListener(_changed);
     // A slow phone may open the saved settings a moment late: decide only once they are
     // there, so a choice made earlier is never asked again.
     if (Store.I.persistent) {
@@ -470,12 +514,11 @@ class _RootGranthsState extends State<_RootGranths> {
 
   void _prefsReady() {
     Store.I.adopted.removeListener(_prefsReady);
-    if (mounted) setState(_schedule);
+    if (mounted) _schedule();
   }
 
-  /// t430: asked on the first visit to the Granth tab, and asked again on a later frame if
-  /// the question was lost (closed by another popup, or the tab was not on screen yet), until
-  /// a choice is saved. Once saved it is never asked again.
+  bool get _needsChoice => RemoteConfig.I.uiGranthViewMode == null && Store.I.getString(granthViewKey) == null;
+
   void _schedule() {
     if (!_needsChoice || _asking) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -485,30 +528,23 @@ class _RootGranthsState extends State<_RootGranths> {
         // Something (splash, sign-in, another popup) is on top: try again shortly.
         _retry ??= Timer(const Duration(milliseconds: 400), () {
           _retry = null;
-          if (mounted) setState(_schedule);
+          if (mounted) _schedule();
         });
         return;
       }
       _choose();
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
-
-  bool get _needsChoice => RemoteConfig.I.uiGranthViewMode == null && Store.I.getString(granthViewKey) == null;
 
   void _cfg() {
     if (!mounted) return;
     // Admin forced a view while the chooser is open: close it, the forced view applies.
     if (_asking && RemoteConfig.I.uiGranthViewMode != null) Navigator.of(context, rootNavigator: true).pop();
-    setState(() {});
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    granthViewChanged.removeListener(_changed);
     RemoteConfig.I.removeListener(_cfg);
     Store.I.adopted.removeListener(_prefsReady);
     _retry?.cancel();
@@ -524,21 +560,13 @@ class _RootGranthsState extends State<_RootGranths> {
     if (mode == null) {
       // Closed without a choice (e.g. another popup popped it): ask again.
       _schedule();
-      WidgetsBinding.instance.scheduleFrame();
       return;
     }
     await setGranthView(mode);
-    if (mounted) setState(() {});
   }
 
   @override
-  Widget build(BuildContext context) => SliverMainAxisGroup(slivers: [
-        GranthsPanel(
-          key: ValueKey('root-$_mode'),
-          placeKey: _mode == 'folders' ? 'religions-place' : 'granth-list-place',
-          idle: _mode == 'folders' ? (context, dx, ledger) => _ReligionFolders(dx: dx, ledger: ledger) : null,
-        ),
-      ]);
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// t368 — "आप ग्रंथ कैसे देखना चाहेंगे": asked once ever, cannot be dismissed without a

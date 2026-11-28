@@ -156,10 +156,11 @@ Future<void> showGranthViewSheet(BuildContext context) => showPop<void>(
         builder: (ctx, set) => SheetCard(key: const ValueKey('granth-view-sheet'), children: [
           Text(granthViewTitle(), style: GText.sans(size: 17, weight: FontWeight.w700, color: GColors.maroon)),
           const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: granthViewPills(after: () {
+          // t478: the same real सभी ग्रंथ / फ़ोल्डर videos as Settings and the first-time question.
+          granthViewVideoChoices(after: () {
             set(() {});
             Navigator.of(ctx).pop();
-          })),
+          }),
           const SizedBox(height: 10),
           Text('यह सेटिंग्स में भी बदल सकते हैं।', style: GText.sans(size: 12.5, color: GColors.muted)),
         ]),

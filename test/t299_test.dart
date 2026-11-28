@@ -33,7 +33,7 @@ void main() {
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(MaterialApp(
       theme: theme,
-      home: Scaffold(body: CustomScrollView(slivers: [ShelvesPanel(route: GRoute.parse('#/granths'))])),
+      home: Scaffold(body: Stack(children: [CustomScrollView(slivers: [ShelvesPanel(route: GRoute.parse('#/granths'))]), const GranthViewAsker()])),
     ));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));

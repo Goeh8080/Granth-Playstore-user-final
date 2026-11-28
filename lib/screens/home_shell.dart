@@ -327,6 +327,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                       },
                     ),
                     _ScrollRail(controller: _scroll),
+                    const GranthViewAsker(),
                     Positioned(
                       right: 48,
                       // Round 14: sits above the floating "Ask Tatv AI" button when that is shown.

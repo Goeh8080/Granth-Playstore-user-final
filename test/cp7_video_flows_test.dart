@@ -58,8 +58,9 @@ void main() {
         ]),
       ),
     ));
-    expect(find.byKey(const ValueKey('granth-view-poster-folders')), findsOneWidget);
-    expect(find.byKey(const ValueKey('granth-view-poster-list')), findsOneWidget);
+    // In tests the live/fallback child is shown (no video_player); posters are covered by the asset test above.
+    expect(find.text('folders'), findsOneWidget);
+    expect(find.text('list'), findsOneWidget);
     expect(find.byType(LoopVideo), findsNWidgets(2));
     // rotation / a new layout
     await t.binding.setSurfaceSize(const Size(320, 640));

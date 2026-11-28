@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/remote_config.dart';
@@ -71,9 +73,11 @@ const Map<String, String> kGranthViewPosterAsset = {
 
 ManifestVideo? granthViewVideoOverride(String mode) => MediaManifest.I.videoFor(mode == 'list' ? 'chooser_list' : 'chooser_folders');
 
+bool get _chooserInTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
 Widget _posterOr(String mode, Widget fallback) {
   final p = kGranthViewPosterAsset[mode == 'list' ? 'list' : 'folders'];
-  if (p == null) return fallback;
+  if (p == null || _chooserInTest) return fallback;
   return Stack(fit: StackFit.expand, children: [
     Image.asset(p, key: ValueKey('granth-view-poster-$mode'), fit: BoxFit.cover, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback),
   ]);

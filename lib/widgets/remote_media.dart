@@ -117,6 +117,7 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   bool _counted = false, _checkQueued = false, _urlFailed = false, _ended = false;
   ScrollPosition? _pos;
   Animation<double>? _routeAnim;
+  Timer? _hideTimer;
 
   String? get _src => (widget.url?.isNotEmpty ?? false) && !_urlFailed ? widget.url : widget.asset;
 
@@ -160,7 +161,14 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    _apply();
+    // CP7: ticker-off while backgrounded used to look like "off screen" and the
+    // player was dropped; on resume nothing re-inited it (black / frozen).
+    if (_foreground) {
+      _tickers = true;
+      _queueCheck();
+    } else {
+      _apply();
+    }
   }
 
   void _routeStatus(AnimationStatus s) {
@@ -180,18 +188,28 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
     if (!mounted) return;
     var vis = false;
     final ro = context.findRenderObject();
-    if (_tickers && ro is RenderBox && ro.attached && ro.hasSize) {
+    // Geometry only: a paused ticker (app background, a route mid-turn, rotation)
+    // is not "off screen" — we pause in [_apply] instead of dropping the player.
+    if (ro is RenderBox && ro.attached && ro.hasSize) {
       final r = ro.localToGlobal(Offset.zero) & ro.size;
       vis = r.overlaps(Offset.zero & MediaQuery.sizeOf(context));
     }
     _visible = vis;
-    // t430: a looping tile that scrolled off screen gives its decoder back (at most
-    // [maxLive] at once); it starts again from the cached file when it comes back.
+    // t430: a looping tile that stayed off screen gives its decoder back. Wait a
+    // beat: a rotation or a popup opening can report one invisible frame (that
+    // used to black the preview until something else triggered a re-init).
     if (!vis && widget.loop && _c != null && _ready) {
-      _drop();
-      if (mounted) setState(() {});
+      _hideTimer ??= Timer(const Duration(milliseconds: 320), () {
+        _hideTimer = null;
+        if (!mounted || _visible) return;
+        _drop();
+        if (mounted) setState(() {});
+      });
+      _apply();
       return;
     }
+    _hideTimer?.cancel();
+    _hideTimer = null;
     if (vis && _c == null && !_failed) _init();
     _apply();
   }
@@ -266,6 +284,12 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
       return;
     }
     if (!widget.loop && !_ended && v.isInitialized && v.duration > Duration.zero && v.position >= v.duration - const Duration(milliseconds: 80) && !v.isPlaying) _ended = true;
+    // CP7: seek to the start just before the decoder hits the end — setLooping
+    // alone often flashes black or stutters on the seam, especially on two
+    // players running together in the chooser.
+    if (widget.loop && v.isInitialized && v.isPlaying && v.duration > const Duration(milliseconds: 200) && v.position >= v.duration - const Duration(milliseconds: 80)) {
+      c.seekTo(Duration.zero);
+    }
   }
 
   void _apply() {
@@ -305,6 +329,7 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _pos?.removeListener(_queueCheck);
     _routeAnim?.removeStatusListener(_routeStatus);
+    _hideTimer?.cancel();
     LoopVideo._waiting.remove(this);
     _drop();
     super.dispose();

@@ -62,7 +62,22 @@ const Map<String, String> kGranthViewVideoAsset = {
   'list': 'assets/brand/video/chooser_list.mp4',
 };
 
+/// First frame of each clip, shown immediately so the tile is never black while the
+/// player starts (and if the decoder is dropped for a moment).
+const Map<String, String> kGranthViewPosterAsset = {
+  'folders': 'assets/brand/video/chooser_folders_poster.jpg',
+  'list': 'assets/brand/video/chooser_list_poster.jpg',
+};
+
 ManifestVideo? granthViewVideoOverride(String mode) => MediaManifest.I.videoFor(mode == 'list' ? 'chooser_list' : 'chooser_folders');
+
+Widget _posterOr(String mode, Widget fallback) {
+  final p = kGranthViewPosterAsset[mode == 'list' ? 'list' : 'folders'];
+  if (p == null) return fallback;
+  return Stack(fit: StackFit.expand, children: [
+    Image.asset(p, key: ValueKey('granth-view-poster-$mode'), fit: BoxFit.cover, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback),
+  ]);
+}
 
 /// The looping video of a view option, with [fallback] (live miniature / icon) while it loads
 /// or if the phone cannot play it.
@@ -85,7 +100,7 @@ class GranthViewVideo extends StatelessWidget {
           // bundled previews loop; an admin clip follows its own `loop` (default: once + hold)
           loop: o?.loop ?? true,
           preview: true, // CP7: the scroll preview moves even with the app's animations off
-          fallback: fallback,
+          fallback: _posterOr(mode, fallback),
         ),
       ),
     );
@@ -127,7 +142,8 @@ Widget granthViewVideoChoices({VoidCallback? after}) {
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: mode == ids[i] ? GColors.maroon : GColors.creamDark, width: mode == ids[i] ? 2 : 1),
+                    border: Border.all(color: mode == ids[i] ? GColors.maroon : GColors.creamDark, width: mode == ids[i] ? 3 : 1),
+                    boxShadow: mode == ids[i] ? [BoxShadow(color: GColors.maroon.withValues(alpha: 0.32), blurRadius: 8, offset: const Offset(0, 1))] : null,
                   ),
                   child: AspectRatio(
                     aspectRatio: 1.3,

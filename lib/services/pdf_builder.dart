@@ -476,7 +476,11 @@ class PdfContentsRow {
   final int page;
 }
 
-const double _tocTop = 104, _tocTopNext = 44, _tocBottom = 40, _tocRowH = 44;
+// CP3: a row holds up to 3 full lines of description on top, then the details line
+// (praman / granth, विषय, page number) under it — so rows are taller (fixed, so the page
+// count is still known up front).
+const double _tocTop = 104, _tocTopNext = 44, _tocBottom = 40, _tocRowH = 80;
+const int _tocDescLines = 3;
 
 /// Rows that fit on contents page [i] (the first one has the heading).
 int tocRowsOnPage(int i) => ((_a4h - (i == 0 ? _tocTop : _tocTopNext) - _tocBottom) / _tocRowH).floor();
@@ -490,8 +494,8 @@ int tocPageCount(int rows) {
   return n;
 }
 
-ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign align = TextAlign.left}) {
-  final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…'))
+ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign align = TextAlign.left, int maxLines = 1}) {
+  final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr, maxLines: maxLines, ellipsis: '…'))
     ..pushStyle(style)
     ..addText(text.replaceAll(RegExp(r'\s+'), ' ').trim());
   return b.build()..layout(ui.ParagraphConstraints(width: width));
@@ -519,19 +523,24 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
     y = _tocTopNext * k;
   }
   const numW = 52.0 * k, idxW = 30.0 * k;
+  final textW = w - idxW - numW;
   for (final (i, r) in rows.indexed) {
     final top = y + i * _tocRowH * k;
-    final idx = _line1('${startIndex + i + 1}.', _uiStyle(size: 11 * k, color: GColors.brown, weight: FontWeight.w600), idxW);
-    c.drawParagraph(idx, ui.Offset(mx, top + 3 * k));
-    final t = _line1(r.title, _uiStyle(size: 13 * k, color: GColors.maroon, weight: FontWeight.w700), w - idxW - numW);
-    c.drawParagraph(t, ui.Offset(mx + idxW, top));
-    final detail = [if (r.topic.isNotEmpty) 'विषय: ${r.topic}', if (r.description.isNotEmpty) r.description].join(' · ');
+    final idx = _line1('${startIndex + i + 1}.', _uiStyle(size: 12 * k, color: GColors.brown, weight: FontWeight.w600), idxW);
+    c.drawParagraph(idx, ui.Offset(mx, top + 2 * k));
+    // CP3 (Goutam: "description upar, granth details / page number niche"): the description
+    // first, whole (2–3 lines, not cut after one), a little bigger.
+    final desc = r.description.isNotEmpty ? r.description : r.title;
+    final d = _line1(desc, _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w600), textW, maxLines: _tocDescLines);
+    c.drawParagraph(d, ui.Offset(mx + idxW, top));
+    // Then the details: the praman / granth title and its विषय, with the page number.
+    final detail = [if (r.description.isNotEmpty) r.title, if (r.topic.isNotEmpty) 'विषय: ${r.topic}'].join(' · ');
+    final dy = top + d.height + 4 * k;
     if (detail.isNotEmpty) {
-      final d = _line1(detail, _uiStyle(size: 10 * k, color: GColors.brown), w - idxW - numW);
-      c.drawParagraph(d, ui.Offset(mx + idxW, top + t.height + 1 * k));
+      c.drawParagraph(_line1(detail, _uiStyle(size: 11 * k, color: GColors.brown), textW), ui.Offset(mx + idxW, dy));
     }
-    final n = _line1('${r.page}', _uiStyle(size: 13 * k, color: GColors.maroon, weight: FontWeight.w700), numW, align: TextAlign.right);
-    c.drawParagraph(n, ui.Offset(pw - mx - numW, top));
+    final n = _line1('पेज ${r.page}', _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w700), numW + 10 * k, align: TextAlign.right);
+    c.drawParagraph(n, ui.Offset(pw - mx - numW - 10 * k, dy - 1 * k));
     final sep = top + (_tocRowH - 4) * k;
     c.drawLine(ui.Offset(mx, sep), ui.Offset(pw - mx, sep), ui.Paint()..color = GColors.goldLight..strokeWidth = 1 * k);
   }
@@ -540,6 +549,13 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
   image.dispose();
   if (data == null) return null;
   return _TextImage(data.buffer.asUint8List(), pw, ph, _a4w, _a4h);
+}
+
+/// One contents page as RGBA (tests / previews).
+@visibleForTesting
+Future<({Uint8List rgba, int w, int h})?> debugContentsPage(List<PdfContentsRow> rows) async {
+  final r = await _renderContents(rows, first: true, startIndex: 0, total: rows.length);
+  return r == null ? null : (rgba: r.rgba, w: r.pxW, h: r.pxH);
 }
 
 class BookPdfBuilder {

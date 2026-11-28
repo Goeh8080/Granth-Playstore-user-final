@@ -140,11 +140,14 @@ class TopicCard extends StatelessWidget {
       padding: EdgeInsets.all(padding),
       onTap: open,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${t.position}. ${t.title}', style: GText.script(size: 18, color: GColors.maroon)),
-        if (t.description.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(t.description, style: GText.sans(size: 14, color: GColors.muted, height: 1.55)),
-        ],
+        // CP3 follow-up (Goutam: "har chij ki vishay me"): as in the PDF विषय सूची, the full
+        // description leads (slightly bigger); the numbered title sits under it.
+        if (t.description.trim().isNotEmpty && t.description.trim() != t.title.trim()) ...[
+          Text(t.description.trim(), key: ValueKey('topic-desc-${t.id}'), style: GText.sans(size: 15.5, weight: FontWeight.w600, color: GColors.maroon, height: 1.5)),
+          const SizedBox(height: 6),
+          Text('${t.position}. ${t.title}', style: GText.script(size: 15, color: GColors.brown)),
+        ] else
+          Text('${t.position}. ${t.title}', style: GText.script(size: 18, color: GColors.maroon)),
         Container(
           margin: const EdgeInsets.only(top: 12),
           padding: const EdgeInsets.only(top: 12),

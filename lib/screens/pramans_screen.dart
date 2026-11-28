@@ -236,9 +236,16 @@ class PramanCard extends StatelessWidget {
                   if (e.isFavorite) Text('मुख्य', style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.maroon)),
                 ]),
               ),
-            Text(e.title, style: GText.script(size: 18, color: GColors.maroon)),
-            if (e.description.isNotEmpty)
-              Padding(padding: const EdgeInsets.only(top: 8), child: Text(e.description, style: GText.sans(size: 14, color: GColors.muted, height: 1.55))),
+            // CP3 follow-up (Goutam: "har chij ki vishay me"): like the PDF विषय सूची, the full
+            // description leads (slightly bigger), the praman's title / details sit under it.
+            if (e.description.trim().isNotEmpty && e.description.trim() != e.title.trim()) ...[
+              Text(e.description.trim(), key: ValueKey('praman-desc-${e.id}'), style: GText.sans(size: 15.5, weight: FontWeight.w600, color: GColors.maroon, height: 1.5)),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(e.title, key: ValueKey('praman-title-${e.id}'), style: GText.script(size: 15, color: GColors.brown)),
+              ),
+            ] else
+              Text(e.title, key: ValueKey('praman-title-${e.id}'), style: GText.script(size: 18, color: GColors.maroon)),
           ]),
         ),
         if (pdf != null)

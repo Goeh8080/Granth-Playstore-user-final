@@ -84,6 +84,7 @@ class GranthViewVideo extends StatelessWidget {
           url: o?.url,
           // bundled previews loop; an admin clip follows its own `loop` (default: once + hold)
           loop: o?.loop ?? true,
+          preview: true, // CP7: the scroll preview moves even with the app's animations off
           fallback: fallback,
         ),
       ),

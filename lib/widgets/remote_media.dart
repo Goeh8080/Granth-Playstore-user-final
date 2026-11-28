@@ -88,8 +88,12 @@ class MediaCache {
 /// [fallback]) that fills its box ([fit]). [loop] = loop forever; otherwise it plays once and
 /// holds the last frame (the manifest default). Reduced motion / animations "कम" = a still frame.
 class LoopVideo extends StatefulWidget {
-  const LoopVideo({super.key, this.asset, this.url, required this.fallback, this.fit = BoxFit.cover, this.loop = true});
+  const LoopVideo({super.key, this.asset, this.url, required this.fallback, this.fit = BoxFit.cover, this.loop = true, this.preview = false});
   final String? asset;
+
+  /// CP7: a scroll preview (the Granth view chooser): it keeps moving even when the app's own
+  /// animation switch is off (the phone's accessibility "remove animations" still wins).
+  final bool preview;
   final String? url;
   final Widget fallback;
   final BoxFit fit;
@@ -98,6 +102,10 @@ class LoopVideo extends StatefulWidget {
   /// At most this many players exist at once (the rest show their fallback).
   static const int maxLive = 6;
   static int _live = 0;
+
+  /// CP7: tiles turned away while [maxLive] players were busy; one is woken when a player
+  /// is released (before, they stayed on their still picture for good).
+  static final Set<_LoopVideoState> _waiting = {};
 
   @override
   State<LoopVideo> createState() => _LoopVideoState();
@@ -108,6 +116,7 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   bool _ready = false, _failed = false, _visible = false, _foreground = true, _tickers = true, _calm = false;
   bool _counted = false, _checkQueued = false, _urlFailed = false, _ended = false;
   ScrollPosition? _pos;
+  Animation<double>? _routeAnim;
 
   String? get _src => (widget.url?.isNotEmpty ?? false) && !_urlFailed ? widget.url : widget.asset;
 
@@ -121,7 +130,13 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickers = TickerMode.valuesOf(context).enabled;
-    _calm = !UiPrefs.I.animations || MediaQuery.disableAnimationsOf(context);
+    _calm = (!UiPrefs.I.animations && !widget.preview) || MediaQuery.disableAnimationsOf(context);
+    // CP7: in a popup / page that is still sliding in, look again when it has settled.
+    final anim = ModalRoute.of(context)?.animation;
+    if (!identical(anim, _routeAnim)) {
+      _routeAnim?.removeStatusListener(_routeStatus);
+      _routeAnim = anim?..addStatusListener(_routeStatus);
+    }
     final pos = Scrollable.maybeOf(context)?.position;
     if (!identical(pos, _pos)) {
       _pos?.removeListener(_queueCheck);
@@ -146,6 +161,10 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _apply();
+  }
+
+  void _routeStatus(AnimationStatus s) {
+    if (s == AnimationStatus.completed) _queueCheck();
   }
 
   void _queueCheck() {
@@ -179,7 +198,12 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
 
   Future<void> _init() async {
     final src = _src;
-    if (src == null || _inTest || LoopVideo._live >= LoopVideo.maxLive) return;
+    if (src == null || _inTest) return;
+    if (LoopVideo._live >= LoopVideo.maxLive) {
+      LoopVideo._waiting.add(this);
+      return;
+    }
+    LoopVideo._waiting.remove(this);
     LoopVideo._live++;
     _counted = true;
     final opts = VideoPlayerOptions(mixWithOthers: true);
@@ -259,6 +283,12 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
     if (_counted) {
       _counted = false;
       LoopVideo._live--;
+      // CP7: hand the free player to a tile that was waiting for one.
+      if (LoopVideo._waiting.isNotEmpty) {
+        final next = LoopVideo._waiting.first;
+        LoopVideo._waiting.remove(next);
+        if (next.mounted) next._queueCheck();
+      }
     }
   }
 
@@ -274,6 +304,8 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pos?.removeListener(_queueCheck);
+    _routeAnim?.removeStatusListener(_routeStatus);
+    LoopVideo._waiting.remove(this);
     _drop();
     super.dispose();
   }

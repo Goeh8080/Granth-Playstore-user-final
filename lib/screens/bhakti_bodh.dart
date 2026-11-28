@@ -10,7 +10,7 @@ import '../theme/colors.dart';
 import '../widgets/aarti_player.dart';
 import '../widgets/ebook_reader.dart';
 export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
-export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
+export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, AartiMiniPlayer, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
 
 /// CP10 (Goutam) — भक्ति बोध, opened only from the ☰ menu (never on the dashboard): two
@@ -92,7 +92,8 @@ class AartiPage extends StatelessWidget {
   Widget build(BuildContext context) => _Shell(
         title: 'आरती',
         subtitle: 'मंगलाचरण और दिन में 3 बार · छूकर सुनें',
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
           for (final a in kAartis) ...[
             GCard(
               key: ValueKey('aarti-${a.id}'),
@@ -113,6 +114,8 @@ class AartiPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          ])),
+          const AartiMiniPlayer(),
         ]),
       );
 }

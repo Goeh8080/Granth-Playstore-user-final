@@ -10,6 +10,7 @@ import 'package:granthprabandhan/services/storage.dart';
 import 'package:granthprabandhan/services/image_size.dart';
 import 'package:granthprabandhan/state/places.dart';
 import 'package:granthprabandhan/state/router.dart';
+import 'package:granthprabandhan/widgets/aarti_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Catalog sampleCatalog() => Catalog(
@@ -47,4 +48,5 @@ Future<void> setUpApp() async {
   final store = CatalogStore(connectivity: const Stream.empty());
   CatalogStore.I = store;
   store.debugSetCatalog(sampleCatalog());
+  await AartiPlayback.I.resetForTest();
 }

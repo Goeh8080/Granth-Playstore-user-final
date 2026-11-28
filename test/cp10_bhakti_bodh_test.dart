@@ -67,6 +67,18 @@ void main() {
     expect(find.byKey(const ValueKey('aarti-play')), findsOneWidget);
     expect(find.byKey(const ValueKey('aarti-seek')), findsOneWidget);
     expect(find.text('मंगलाचरण'), findsWidgets);
+    expect(find.text('Playing from playlist'), findsOneWidget);
+    expect(find.text('संत रामपाल जी महाराज'), findsWidgets);
+    expect(find.byKey(const ValueKey('aarti-back')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('aarti-back')));
+    await settle(t);
+    expect(find.byType(AartiPlayerPage), findsNothing);
+    expect(find.byKey(const ValueKey('aarti-mini')), findsOneWidget);
+    expect(find.byKey(const ValueKey('aarti-mini-close')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('aarti-mini-close')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('aarti-mini')), findsNothing);
+    expect(find.byKey(const ValueKey('aarti-mini-close')), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump();
     expect(t.takeException(), isNull);

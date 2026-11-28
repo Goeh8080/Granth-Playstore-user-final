@@ -78,7 +78,7 @@ void main() {
         () => PdfSpec(title: 'कचरा', path: 'uploads/x.jpg')..image = Uint8List.fromList(List.filled(300, 9)),
         () => PdfSpec(title: 'फ़ाइल नहीं', path: 'uploads/f.jpg')..file = '/nonexistent/f.jpg',
       ]) {
-        for (final style in PdfStyle.values) {
+        for (final style in PdfStyle.values.where((s) => s != PdfStyle.toc)) { // toc (CP4) has no pictures
           Object? err;
           await tester.runAsync(() async {
             try {
@@ -94,7 +94,7 @@ void main() {
 
     testWidgets('every kind of valid picture gives exactly one page each (no blanks, none dropped)', (tester) async {
       await tester.runAsync(loadFonts);
-      for (final style in PdfStyle.values) {
+      for (final style in PdfStyle.values.where((s) => s != PdfStyle.toc)) { // toc (CP4) has no pictures
         final names = ['normal.jpg', 'progressive.jpg', 'rotated6.jpg', 'cmyk.jpg', 'gray16.png', 'alpha.png'];
         final pdf = await tester.runAsync(() => BookPdfBuilder().build([for (final n in names) PdfSpec(title: n, path: 'uploads/$n')..image = fx(n)], style));
         expect(pdf, isNotNull);

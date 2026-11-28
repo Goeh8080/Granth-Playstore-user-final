@@ -95,40 +95,39 @@ void main() {
     await t.tap(find.byKey(const ValueKey('go')));
     await t.pumpAndSettle();
     expect(find.text('PDF शैली'), findsOneWidget, reason: 'the same style sheet as the हाईलाइट PDF');
-    await t.tap(find.byKey(const ValueKey('granth-card-pdf-option')));
+    await t.tap(find.byKey(const ValueKey('toc-pdf-option'))); // CP4: replaces the card option
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.text('OK'));
     await t.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('one granth: picker → card option → queued like the हाईलाइट PDF, all cards in it', (t) async {
+  testWidgets('one granth: picker → विषय सूची PDF (CP4) → contents pages only, no pictures', (t) async {
     final before = UiPrefs.I.pdfStyle;
     await boot(t, () => GranthPdfRequest(CatalogStore.I.granths.first));
+    expect(find.byKey(const ValueKey('granth-card-pdf-option')), findsNothing);
     final jobs = PdfQueue.I.jobs.toList();
     expect(jobs, hasLength(1));
     await _waitDone(t, jobs);
     final j = jobs.single;
     expect(j.phase, PdfPhase.done, reason: j.error);
-    expect(j.fileName, endsWith('कार्ड.pdf'));
-    expect(j.galleryId, 'pdf-card-gita');
+    expect(j.fileName, contains('विषय सूची'));
+    expect(j.galleryId, 'pdf-toc-granth-gita');
     final pages = pdfPages(File(j.filePath!).readAsBytesSync());
-    expect(pages, 1 + tocPageCount(12) + 12, reason: 'cover + विषय सूची + 12 cards');
-    expect(UiPrefs.I.pdfStyle, before, reason: 'card is not saved as the default style');
+    expect(pages, tocPageCount(12), reason: 'only the विषय सूची');
+    expect(UiPrefs.I.pdfStyle, before, reason: 'toc is not saved as the default style');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Multiple granth PDF offers the card PDF too: one card PDF per granth', (t) async {
+  testWidgets('Multiple granth PDF offers the विषय सूची PDF too: one per granth', (t) async {
     await boot(t, () => MultiGranthPdfRequest(CatalogStore.I.granths));
     final jobs = PdfQueue.I.jobs.toList();
     expect(jobs, hasLength(2));
     await _waitDone(t, jobs);
-    final counts = {'pdf-card-gita': 12, 'pdf-card-ved': 5};
+    final counts = {'pdf-toc-granth-gita': 12, 'pdf-toc-granth-ved': 5};
     for (final j in jobs) {
       expect(j.phase, PdfPhase.done, reason: j.error);
-      expect(j.fileName, endsWith('कार्ड.pdf'));
-      final n = counts[j.galleryId]!;
-      expect(pdfPages(File(j.filePath!).readAsBytesSync()), 1 + tocPageCount(n) + n);
+      expect(pdfPages(File(j.filePath!).readAsBytesSync()), tocPageCount(counts[j.galleryId]!));
     }
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));

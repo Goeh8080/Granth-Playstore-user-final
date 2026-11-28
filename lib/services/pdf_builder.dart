@@ -18,7 +18,9 @@ import 'pdf_stream.dart';
 
 /// [card] (t408 "ग्रंथ कार्ड PDF"): every praman as its in-app card, one card per page, with
 /// the same cover pages and विषय सूची as "PDF विषय के साथ". Never saved as the default style.
-enum PdfStyle { fill90, original, card }
+/// [toc] (CP4): "विषय सूची PDF" — only the contents list (every praman's description, title,
+/// विषय and its page in the "PDF विषय के साथ" book), no page pictures. Never the saved default.
+enum PdfStyle { fill90, original, card, toc }
 
 PdfStyle pdfStyleFrom(String? v) => v == 'original' ? PdfStyle.original : PdfStyle.fill90;
 String pdfStyleId(PdfStyle s) => s == PdfStyle.original ? 'original' : 'fill90';
@@ -502,7 +504,7 @@ ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign al
 }
 
 /// Draws one contents page (2× resolution) as RGBA pixels.
-Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool first, required int startIndex, required int total}) async {
+Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool first, required int startIndex, required int total, String heading = ''}) async {
   const k = 2.0;
   final pw = (_a4w * k).round(), ph = (_a4h * k).round();
   final rec = ui.PictureRecorder();
@@ -514,7 +516,7 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
   if (first) {
     final h = _line1('विषय सूची', _uiStyle(size: 26 * k, color: GColors.maroon, weight: FontWeight.w700, family: GFonts.display, fallback: GFonts.displayFallback), w, align: TextAlign.center);
     c.drawParagraph(h, ui.Offset(mx, 30 * k));
-    final sub = _line1('$total प्रमाण · पेज नंबर के साथ', _uiStyle(size: 11 * k, color: GColors.brown, weight: FontWeight.w600), w, align: TextAlign.center);
+    final sub = _line1([if (heading.isNotEmpty) heading, '$total प्रमाण', if (rows.isNotEmpty && rows.first.page > 0) 'पेज नंबर के साथ'].join(' · '), _uiStyle(size: 11 * k, color: GColors.brown, weight: FontWeight.w600), w, align: TextAlign.center);
     c.drawParagraph(sub, ui.Offset(mx, 30 * k + h.height + 2 * k));
     final ly = (_tocTop - 14) * k;
     c.drawLine(ui.Offset(pw / 2 - 90 * k, ly), ui.Offset(pw / 2 + 90 * k, ly), ui.Paint()..color = GColors.gold..strokeWidth = 1.5 * k);
@@ -539,7 +541,7 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
     if (detail.isNotEmpty) {
       c.drawParagraph(_line1(detail, _uiStyle(size: 11 * k, color: GColors.brown), textW), ui.Offset(mx + idxW, dy));
     }
-    final n = _line1('पेज ${r.page}', _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w700), numW + 10 * k, align: TextAlign.right);
+    final n = _line1(r.page > 0 ? 'पेज ${r.page}' : '', _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w700), numW + 10 * k, align: TextAlign.right);
     c.drawParagraph(n, ui.Offset(pw - mx - numW - 10 * k, dy - 1 * k));
     final sep = top + (_tocRowH - 4) * k;
     c.drawLine(ui.Offset(mx, sep), ui.Offset(pw - mx, sep), ui.Paint()..color = GColors.goldLight..strokeWidth = 1 * k);
@@ -833,6 +835,31 @@ class BookPdfBuilder {
     await _fill(spec, n, first);
   }
 
+  /// CP4 "विषय सूची PDF": only the contents pages, drawn from the specs' text (no pictures
+  /// are fetched). The rows are numbered; the page column is left out (there is no book).
+  Future<void> _tocOnly(List<PdfSpec> o) async {
+    final heading = o.firstWhere((s) => s.cover || s.topicCover, orElse: () => PdfSpec(title: '')).title.trim();
+    String clean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
+    final rows = [
+      for (final s in o)
+        if (!s.cover && !s.topicCover) PdfContentsRow(s.title.trim(), clean(s.subtitle, {s.title.trim()}), clean(s.body, {s.title.trim(), s.subtitle.trim()}), 0),
+    ];
+    final pages = math.max(1, tocPageCount(rows.length));
+    var k = 0;
+    for (var i = 0; i < pages; i++) {
+      _check();
+      final chunk = rows.sublist(k, math.min(rows.length, k + tocRowsOnPage(i)));
+      final img = await _renderContents(chunk, first: i == 0, startIndex: k, total: rows.length, heading: heading);
+      if (img == null) throw StateError('contents not drawn');
+      k += chunk.length;
+      final page = _page(_a4w, _a4h, GColors.paper);
+      _img(page, _rgbaImage(img), 0, 0, _a4w, _a4h);
+      _stamp(page, i + 1);
+      onPage?.call(i + 1, pages);
+    }
+    contentsRows = rows;
+  }
+
   /// Builds the PDF in memory and returns its bytes (small PDFs and tests).
   Future<Uint8List> build(List<PdfSpec> specs, PdfStyle style) async {
     final dir = await Directory.systemTemp.createTemp('granth-pdf');
@@ -871,122 +898,127 @@ class BookPdfBuilder {
 
     try {
       final o = specs.isNotEmpty ? specs : [PdfSpec(title: 'कोई प्रमाण नहीं')];
-      final prepared = List<Future<PreparedImage?>?>.filled(o.length, null);
-      final held = List<int>.filled(o.length, 0);
-      var heldBytes = 0;
-      var next = 0;
-      var assembled = 0;
-      Future<PreparedImage?> once(PdfSpec spec) async {
-        try {
-          var raw = spec.image;
-          if (raw == null && spec.file != null) {
-            final f = File(spec.file!);
-            if (await f.exists()) raw = await f.readAsBytes();
-          }
-          if (raw == null) return null;
-          return await preparePagePicture(raw, file: spec.image == null ? spec.file : null, maxBytes: maxImageBytes);
-        } catch (_) {
-          return null;
-        }
-      }
-
-      Future<PreparedImage?> prep(PdfSpec spec) async {
-        if (!spec.wantsPicture) return null;
-        var r = await once(spec);
-        if (r == null && repair != null && spec.path != null) {
-          // Missing or damaged on the phone: fetch it again right now, then check again.
-          final fresh = await repair!(spec);
-          if (fresh != null) {
-            spec
-              ..image = null
-              ..file = fresh;
-            r = await once(spec);
+      if (style == PdfStyle.toc) {
+        await _tocOnly(o);
+        await flush();
+      } else {
+        final prepared = List<Future<PreparedImage?>?>.filled(o.length, null);
+        final held = List<int>.filled(o.length, 0);
+        var heldBytes = 0;
+        var next = 0;
+        var assembled = 0;
+        Future<PreparedImage?> once(PdfSpec spec) async {
+          try {
+            var raw = spec.image;
+            if (raw == null && spec.file != null) {
+              final f = File(spec.file!);
+              if (await f.exists()) raw = await f.readAsBytes();
+            }
+            if (raw == null) return null;
+            return await preparePagePicture(raw, file: spec.image == null ? spec.file : null, maxBytes: maxImageBytes);
+          } catch (_) {
+            return null;
           }
         }
-        spec.image = null; // release raw bytes as soon as they are converted
-        spec.missing = r == null;
-        return r;
-      }
 
-      Future<void> worker() async {
-        while (next < o.length) {
-          if (isCancelled?.call() ?? false) return;
-          // Stay at most [lookAhead] pages ahead of assembly so big granths never hold every picture at once.
-          // …and within a memory budget: original-size pictures can be several MB each.
-          if (next - assembled > lookAhead || (heldBytes > maxHeldBytes && next > assembled)) {
-            await Future<void>.delayed(const Duration(milliseconds: 8));
-            continue;
+        Future<PreparedImage?> prep(PdfSpec spec) async {
+          if (!spec.wantsPicture) return null;
+          var r = await once(spec);
+          if (r == null && repair != null && spec.path != null) {
+            // Missing or damaged on the phone: fetch it again right now, then check again.
+            final fresh = await repair!(spec);
+            if (fresh != null) {
+              spec
+                ..image = null
+                ..file = fresh;
+              r = await once(spec);
+            }
           }
-          final i = next++;
-          prepared[i] = prep(o[i]);
-          final r = await prepared[i];
-          if (i >= assembled && r != null) {
-            held[i] = r.bytes.length;
-            heldBytes += held[i];
+          spec.image = null; // release raw bytes as soon as they are converted
+          spec.missing = r == null;
+          return r;
+        }
+
+        Future<void> worker() async {
+          while (next < o.length) {
+            if (isCancelled?.call() ?? false) return;
+            // Stay at most [lookAhead] pages ahead of assembly so big granths never hold every picture at once.
+            // …and within a memory budget: original-size pictures can be several MB each.
+            if (next - assembled > lookAhead || (heldBytes > maxHeldBytes && next > assembled)) {
+              await Future<void>.delayed(const Duration(milliseconds: 8));
+              continue;
+            }
+            final i = next++;
+            prepared[i] = prep(o[i]);
+            final r = await prepared[i];
+            if (i >= assembled && r != null) {
+              held[i] = r.bytes.length;
+              heldBytes += held[i];
+            }
           }
         }
-      }
 
-      final workers = List.generate(math.min(6, o.length), (_) => worker());
-      // विषय सूची: its page count is known up front (one fixed-height row per praman), so every
-      // page after it is numbered right while streaming; it is drawn last and put in place.
-      contentsRows = const [];
-      final toc = contents && style != PdfStyle.original;
-      final lead = toc ? o.takeWhile((x) => x.cover || x.topicCover).length : 0;
-      final entries = toc ? [for (var e = lead; e < o.length; e++) if (!o[e].cover && !o[e].topicCover) e] : const <int>[];
-      final tocPages = tocPageCount(entries.length);
-      var tocAt = 0;
-      final startPage = <int, int>{};
-      for (var e = 0; e < o.length; e++) {
-        if (e == lead) tocAt = _pageCount;
+        final workers = List.generate(math.min(6, o.length), (_) => worker());
+        // विषय सूची: its page count is known up front (one fixed-height row per praman), so every
+        // page after it is numbered right while streaming; it is drawn last and put in place.
+        contentsRows = const [];
+        final toc = contents && style != PdfStyle.original;
+        final lead = toc ? o.takeWhile((x) => x.cover || x.topicCover).length : 0;
+        final entries = toc ? [for (var e = lead; e < o.length; e++) if (!o[e].cover && !o[e].topicCover) e] : const <int>[];
+        final tocPages = tocPageCount(entries.length);
+        var tocAt = 0;
+        final startPage = <int, int>{};
+        for (var e = 0; e < o.length; e++) {
+          if (e == lead) tocAt = _pageCount;
+          _check();
+          while (prepared[e] == null) {
+            await Future<void>.delayed(const Duration(milliseconds: 4));
+            _check();
+          }
+          _pending.clear();
+          final pic = await prepared[e];
+          if (o[e].wantsPicture && pic == null) {
+            // Never a blank / placeholder page: this PDF is not finished (the job shows why).
+            throw PdfPageFailed([e + 1]);
+          }
+          // A drawing error fails the whole PDF (retried by the queue) — never a blank page.
+          await _spec(o[e], pic, style, e == 0);
+          final shift = e >= lead ? tocPages : 0;
+          startPage[e] = _pageCount + 1 + shift;
+          if (style != PdfStyle.original || o[e].topicCover) {
+            for (var t = 0; t < _pending.length; t++) {
+              _stamp(_pending[t], _pageCount + t + 1 + shift);
+            }
+          }
+          await flush();
+          prepared[e] = Future.value(null); // drop the prepared picture (it now lives in the PDF)
+          heldBytes -= held[e];
+          held[e] = 0;
+          assembled = e + 1;
+          onPage?.call(e + 1, o.length);
+        }
+        await Future.wait(workers);
         _check();
-        while (prepared[e] == null) {
-          await Future<void>.delayed(const Duration(milliseconds: 4));
-          _check();
-        }
-        _pending.clear();
-        final pic = await prepared[e];
-        if (o[e].wantsPicture && pic == null) {
-          // Never a blank / placeholder page: this PDF is not finished (the job shows why).
-          throw PdfPageFailed([e + 1]);
-        }
-        // A drawing error fails the whole PDF (retried by the queue) — never a blank page.
-        await _spec(o[e], pic, style, e == 0);
-        final shift = e >= lead ? tocPages : 0;
-        startPage[e] = _pageCount + 1 + shift;
-        if (style != PdfStyle.original || o[e].topicCover) {
-          for (var t = 0; t < _pending.length; t++) {
-            _stamp(_pending[t], _pageCount + t + 1 + shift);
+        if (tocPages > 0) {
+          String clean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
+          final rows = [
+            for (final e in entries)
+              PdfContentsRow(o[e].title.trim(), clean(o[e].subtitle, {o[e].title.trim()}), clean(o[e].body, {o[e].title.trim(), o[e].subtitle.trim()}), startPage[e] ?? 0),
+          ];
+          var k = 0;
+          for (var i = 0; i < tocPages; i++) {
+            _check();
+            final chunk = rows.sublist(k, math.min(rows.length, k + tocRowsOnPage(i)));
+            final img = await _renderContents(chunk, first: i == 0, startIndex: k, total: rows.length);
+            if (img == null) throw StateError('contents not drawn');
+            k += chunk.length;
+            final page = _page(_a4w, _a4h, GColors.paper)..insertAt = tocAt + i;
+            _img(page, _rgbaImage(img), 0, 0, _a4w, _a4h);
+            _stamp(page, tocAt + i + 1);
           }
+          await flush();
+          contentsRows = rows;
         }
-        await flush();
-        prepared[e] = Future.value(null); // drop the prepared picture (it now lives in the PDF)
-        heldBytes -= held[e];
-        held[e] = 0;
-        assembled = e + 1;
-        onPage?.call(e + 1, o.length);
-      }
-      await Future.wait(workers);
-      _check();
-      if (tocPages > 0) {
-        String clean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
-        final rows = [
-          for (final e in entries)
-            PdfContentsRow(o[e].title.trim(), clean(o[e].subtitle, {o[e].title.trim()}), clean(o[e].body, {o[e].title.trim(), o[e].subtitle.trim()}), startPage[e] ?? 0),
-        ];
-        var k = 0;
-        for (var i = 0; i < tocPages; i++) {
-          _check();
-          final chunk = rows.sublist(k, math.min(rows.length, k + tocRowsOnPage(i)));
-          final img = await _renderContents(chunk, first: i == 0, startIndex: k, total: rows.length);
-          if (img == null) throw StateError('contents not drawn');
-          k += chunk.length;
-          final page = _page(_a4w, _a4h, GColors.paper)..insertAt = tocAt + i;
-          _img(page, _rgbaImage(img), 0, 0, _a4w, _a4h);
-          _stamp(page, tocAt + i + 1);
-        }
-        await flush();
-        contentsRows = rows;
       }
       if (_pageCount == 0) {
         _page(_a4w, _a4h, const Color(0xFFFFFFFF));

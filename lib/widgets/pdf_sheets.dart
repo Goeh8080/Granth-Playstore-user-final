@@ -26,7 +26,6 @@ import 'common.dart';
 import 'granth_view_setting.dart';
 import 'overlays.dart';
 import 'pop.dart';
-import 'praman_card_pdf.dart';
 
 /// What the user asked a PDF of (`zh({kind…})`).
 sealed class PdfRequest {}
@@ -74,12 +73,14 @@ void _run(PdfRequest r, PdfStyle s) {
 /// never offered it). Now it is a granth PDF like the हाईलाइट PDF — same queue, progress, open
 /// and share — with every praman as its in-app card and the विषय सूची. [cardKey] is kept for
 /// callers; it is no longer needed.
+///
+/// CP4 (Goutam): the 3rd option is now "विषय सूची PDF" (contents list only) for granth and
+/// topic PDFs; "ग्रंथ कार्ड PDF" is no longer offered.
 Future<void> askPdf(BuildContext context, PdfRequest req, {GlobalKey? cardKey}) async {
-  final granthPdf = req is GranthPdfRequest || req is MultiGranthPdfRequest;
-  final choice = await showPop<Object>(context, (ctx) => _StyleSheet(initial: UiPrefs.I.pdfStyle, card: granthPdf));
-  if (choice == 'card' && granthPdf) {
-    PramanCardPdf.register();
-    _run(req, PdfStyle.card); // not saved as the default style
+  final listPdf = req is GranthPdfRequest || req is MultiGranthPdfRequest || req is TopicPdfRequest;
+  final choice = await showPop<Object>(context, (ctx) => _StyleSheet(initial: UiPrefs.I.pdfStyle, toc: listPdf));
+  if (choice == 'toc' && listPdf) {
+    _run(req, PdfStyle.toc); // not saved as the default style
     return;
   }
   if (choice is! PdfStyle) return;
@@ -88,9 +89,9 @@ Future<void> askPdf(BuildContext context, PdfRequest req, {GlobalKey? cardKey}) 
 }
 
 class _StyleSheet extends StatefulWidget {
-  const _StyleSheet({required this.initial, this.card = false});
+  const _StyleSheet({required this.initial, this.toc = false});
   final PdfStyle initial;
-  final bool card;
+  final bool toc;
   @override
   State<_StyleSheet> createState() => _StyleSheetState();
 }
@@ -102,8 +103,8 @@ class _StyleSheetState extends State<_StyleSheet> {
     children: [
       SheetHead(title: 'PDF शैली', onBack: () => Navigator.pop(context)),
       for (final o in pdfStyleOptions) ...[StyleOption(title: o.title, hint: o.hint, on: _s == o.style, onTap: () => setState(() => _s = o.style)), const SizedBox(height: 8)],
-      if (widget.card) ...[
-        StyleOption(key: const ValueKey('granth-card-pdf-option'), title: 'ग्रंथ कार्ड PDF', hint: 'हर प्रमाण का कार्ड, जैसा ऐप में दिखता है — विषय सूची के साथ', on: _s == 'card', onTap: () => setState(() => _s = 'card')),
+      if (widget.toc) ...[
+        StyleOption(key: const ValueKey('toc-pdf-option'), title: 'विषय सूची PDF', hint: 'सिर्फ़ विषय सूची — हर प्रमाण का पूरा विवरण, नाम और विषय', on: _s == 'toc', onTap: () => setState(() => _s = 'toc')),
         const SizedBox(height: 8),
       ],
       const SizedBox(height: 4),

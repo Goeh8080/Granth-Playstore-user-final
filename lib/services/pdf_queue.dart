@@ -554,7 +554,8 @@ class PdfQueue extends ChangeNotifier {
         final s = specs[k];
         s.missing = false;
         final p = mediaPath(s.path);
-        if (p != null && s.image == null) {
+        // CP4: the विषय सूची PDF has no page pictures — nothing to download.
+        if (p != null && s.image == null && style != PdfStyle.toc) {
           final f = await fetchImage(p);
           if (f != null) {
             s.file = f;
@@ -606,12 +607,13 @@ class PdfQueue extends ChangeNotifier {
     final specs = [...granthSpecs(g), for (final (i, p) in proofs.indexed) pramanSpec(p, i + 1, proofs.length)];
     // t408: "ग्रंथ कार्ड PDF" is its own file / gallery entry, never the हाईलाइट PDF's.
     final card = style == PdfStyle.card;
-    final title = card ? '${g.title} — कार्ड' : g.title;
-    final galleryId = card ? 'pdf-card-${g.id}' : 'pdf-granth-${g.id}';
+    final toc = style == PdfStyle.toc; // CP4: its own file / gallery entry too
+    final title = card ? '${g.title} — कार्ड' : (toc ? '${g.title} — विषय सूची' : g.title);
+    final galleryId = card ? 'pdf-card-${g.id}' : (toc ? 'pdf-toc-granth-${g.id}' : 'pdf-granth-${g.id}');
     final job = PdfJob(
       id: _id(),
       title: title,
-      fileName: card ? CardPdf.fileName(g.title) : fileNameFor(g.title, 'granth-${g.id}'),
+      fileName: card ? CardPdf.fileName(g.title) : fileNameFor(toc ? '${g.title} विषय सूची' : g.title, toc ? 'toc-granth-${g.id}' : 'granth-${g.id}'),
       galleryId: galleryId,
       granth: g.title,
       granthId: g.id,
@@ -638,11 +640,14 @@ class PdfQueue extends ChangeNotifier {
 
   void topicPdf(Topic t, PdfStyle style) {
     final r = topicSpecs(t);
+    final toc = style == PdfStyle.toc;
+    final title = toc ? '${t.title} — विषय सूची' : t.title;
+    final galleryId = toc ? 'pdf-toc-topic-${t.id}' : 'pdf-topic-${t.id}';
     final job = PdfJob(
       id: _id(),
-      title: t.title,
-      fileName: fileNameFor(t.title, 'topic-${t.id}'),
-      galleryId: 'pdf-topic-${t.id}',
+      title: title,
+      fileName: fileNameFor(toc ? '${t.title} विषय सूची' : t.title, toc ? 'toc-topic-${t.id}' : 'topic-${t.id}'),
+      galleryId: galleryId,
       topic: t.title,
       text: [t.description, ...r.proofs.map((e) => e.title)].where((e) => e.isNotEmpty).join('\n'),
       weight: r.specs.length > 150 ? 2 : 1,
@@ -651,7 +656,7 @@ class PdfQueue extends ChangeNotifier {
     start(job, (job, report) async {
       final built = await _assemble(r.specs, style, job, report, contents: true);
       report(PdfPhase.save, r.specs.length, r.specs.length);
-      await _toGallery(job, built, id: 'pdf-topic-${t.id}', title: t.title, text: t.description, topic: t.title);
+      await _toGallery(job, built, id: galleryId, title: title, text: t.description, topic: t.title);
       CatalogStore.I.markOffline(r.granthIds);
       return built;
     });

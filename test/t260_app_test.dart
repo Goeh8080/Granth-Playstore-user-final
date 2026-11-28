@@ -322,10 +322,9 @@ void main() {
       expect(String.fromCharCodes(file!.readAsBytesSync().take(5)), '%PDF-');
       await t.tap(find.text('हाईलाइट PDF'));
       await t.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('granth-card-pdf-option')),
-        findsOneWidget,
-      );
+      // CP4: the 3rd option is the विषय सूची PDF; the card PDF is no longer offered.
+      expect(find.byKey(const ValueKey('toc-pdf-option')), findsOneWidget);
+      expect(find.byKey(const ValueKey('granth-card-pdf-option')), findsNothing);
       expect(t.takeException(), isNull);
     },
   );

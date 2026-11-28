@@ -21,16 +21,16 @@ void main() {
     RemoteConfig.I.debugReset();
   });
 
-  test('version 1.0.1+2 everywhere', () {
-    expect(kAppVersion, '1.0.1');
+  test('version 1.0.0+2 everywhere', () {
+    expect(kAppVersion, '1.0.0');
     expect(kBuildNumber, 2);
-    expect(kAppFull, '1.0.1+2');
-    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 1.0.1+2'));
+    expect(kAppFull, '1.0.0+2');
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 1.0.0+2'));
     final wf = File('.github/workflows/android-apk.yml').readAsStringSync();
-    expect(wf, contains('name: Playstore - 1.0.1'));
-    expect(wf, contains('Playstore-1.0.1.aab'));
-    expect(wf, contains('Playstore-1.0.1-arm64.apk'));
-    expect(wf, isNot(contains('1.0.0')));
+    expect(wf, contains('name: Playstore - 1.0.0'));
+    expect(wf, contains('Playstore-1.0.0.aab'));
+    expect(wf, contains('Playstore-1.0.0-arm64.apk'));
+    expect(wf, isNot(contains('1.0.1')), reason: 'no trace of the dropped 1.0.1');
   });
 
   test('folder logos are the old normal size; the hero file is gone', () {

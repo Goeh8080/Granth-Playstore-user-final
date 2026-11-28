@@ -24,7 +24,7 @@ void main() {
     final pub = File('pubspec.yaml').readAsStringSync();
     expect(pub, contains('- assets/brand/video/'));
     expect(pub, contains('- assets/brand/'));
-    expect(pub, contains('version: 1.0.1+2'));
+    expect(pub, contains('version: 1.0.0+2'));
   });
 
   testWidgets('plays ~4 s full screen (cover), then hands over to the app', (t) async {

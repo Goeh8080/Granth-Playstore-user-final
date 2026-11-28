@@ -25,10 +25,10 @@ void main() {
     expect(a.apkUrl, isNull, reason: 'non-https APK links are dropped');
     expect(a.playUrl, 'https://play.google.com/x');
     expect(a.force, isFalse, reason: 'force only when exactly true');
-    final b = parseAppUpdate({'latest_version': '1.0.1', 'latest_build': 3, 'apk_url': 'https://x.dev/a.apk', 'force': true})!;
+    final b = parseAppUpdate({'latest_version': '1.0.0', 'latest_build': 3, 'apk_url': 'https://x.dev/a.apk', 'force': true})!;
     expect(b.isNewer, isTrue, reason: 'same name, higher build');
     expect(b.message, isNotEmpty);
-    expect(parseAppUpdate({'latest_version': '1.0.1'})!.isNewer, isFalse);
+    expect(parseAppUpdate({'latest_version': '1.0.0'})!.isNewer, isFalse); // the installed version
     expect(parseAppUpdate({'latest_version': '0.9.9', 'latest_build': 5})!.isNewer, isFalse);
   });
 
@@ -48,8 +48,8 @@ void main() {
     expect(r.everyStart, isTrue);
     final m = parseAppUpdate({'latestVersion': '1.0.3', 'minVersion': '1.0.2'})!;
     expect(m.minVersion, '1.0.2');
-    expect(m.everyStart, isTrue, reason: '1.0.1 < 1.0.2');
-    expect(parseAppUpdate({'latestVersion': '1.0.3', 'minVersion': '1.0.1'})!.everyStart, isFalse);
+    expect(m.everyStart, isTrue, reason: '1.0.0 < 1.0.2');
+    expect(parseAppUpdate({'latestVersion': '1.0.3', 'minVersion': '1.0.0'})!.everyStart, isFalse);
     expect(parseAppUpdate({'latestVersion': '1.0.3', 'minVersion': '2.0.0'})!.minVersion, isNull);
     expect(parseAppUpdate({'latestVersion': '1.0.3'})!.everyStart, isFalse, reason: 'absent = once per version');
   });

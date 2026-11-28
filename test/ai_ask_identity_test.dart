@@ -29,7 +29,7 @@ void main() {
       tok = 'eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl';
       await client.ask('q', const [], const <Candidate>[]);
       expect(bodies[0]['iid'], _iid);
-      expect(bodies[0]['app_version'], '1.0.1');
+      expect(bodies[0]['app_version'], '1.0.0');
       expect(bodies[0].containsKey('id_token'), isFalse);
       expect(bodies[1]['id_token'], tok);
       expect(bodies.every((b) => !b.containsKey('uid')), isTrue);

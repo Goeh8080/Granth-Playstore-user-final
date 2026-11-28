@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'bhakti_bodh.dart';
+import 'youtube_pramaan.dart';
 import '../widgets/naam_counter.dart';
 import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -847,6 +848,8 @@ class _NavMenu extends StatelessWidget {
     ('calendar-days', 'आज का प्रमाण', '#/today', null),
     // CP10 (Goutam): भक्ति बोध lives only here in the menu (not on the dashboard).
     ('flower-2', 'भक्ति बोध', '', null),
+    // CP11: YouTube प्रमाण — also menu-only.
+    ('youtube', 'YouTube प्रमाण', '', null),
   ];
 
   @override
@@ -898,6 +901,10 @@ class _NavMenu extends StatelessWidget {
           }
           if (it.$1 == 'flower-2') {
             BhaktiBodhPage.open(context);
+            return;
+          }
+          if (it.$1 == 'youtube') {
+            YoutubePramaanPage.open(context);
             return;
           }
           HighlighterLauncher.open(context);

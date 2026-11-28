@@ -52,7 +52,9 @@ List<Widget> granthViewPills({VoidCallback? after}) {
 
 /// t430: the chooser / Settings loops are real scrolling previews of the two views — the
 /// religion folders (फ़ोल्डर — श्रेणियों में) and the single list (सभी ग्रंथ — एक सूची में),
-/// rendered from the app itself (6 s seamless loops, 360×480 H.264, muted, ≤ 330 KB each). The admin may replace them with media-manifest videos of placement
+/// recorded from the app itself (CP6: real religion folders and the real सभी ग्रंथ list with
+/// their covers, eased down-and-back scroll so the 8 s loop has no seam; 1.3:1 like the tile,
+/// H.264 30 fps, muted, < 420 KB each). The admin may replace them with media-manifest videos of placement
 /// `chooser_folders` / `chooser_list` (a failing URL falls back to the bundled clip). Placement
 /// `settings` is a general Settings background and is NOT used here.
 const Map<String, String> kGranthViewVideoAsset = {

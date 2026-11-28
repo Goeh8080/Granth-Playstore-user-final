@@ -696,6 +696,32 @@ class LogoIcon extends StatelessWidget {
       );
 }
 
+/// Goutam: the top header's left gold icon is Guruji's face (a circular crop of the Sant
+/// Rampal Ji Maharaj photo) in a gold ring, in place of the mala logo. The opening splash keeps
+/// [LogoIcon].
+const kGurujiFace = 'assets/brand/guruji_face.png';
+
+class GurujiLogo extends StatelessWidget {
+  const GurujiLogo({super.key, this.size = 48});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('header-guruji-logo'),
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.06),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [GColors.saffron, GColors.gold]),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 6, offset: const Offset(0, 2))],
+        ),
+        child: ClipOval(
+          child: Image.asset(kGurujiFace, fit: BoxFit.cover, filterQuality: FilterQuality.medium, semanticLabel: 'संत रामपाल जी महाराज',
+              errorBuilder: (_, _, _) => MalaLogo(size: size * 2 / 3)),
+        ),
+      );
+}
+
 /// Animated `.grid-switch` — the maroon pill slides between "1×1 / 2×2 / 3×3".
 class GridSwitch extends StatelessWidget {
   const GridSwitch({super.key, required this.options, required this.value, required this.onChanged, this.locked = false, this.wide = false});

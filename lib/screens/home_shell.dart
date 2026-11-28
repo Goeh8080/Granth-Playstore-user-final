@@ -536,7 +536,7 @@ class _Mast extends StatelessWidget {
                         behavior: HitTestBehavior.deferToChild,
                         child: Row(
                           children: [
-                            Hero(tag: 'granth-logo', child: compact ? const LogoIcon(size: 36) : const LogoIcon()),
+                            Hero(tag: 'granth-logo', child: compact ? const GurujiLogo(size: 36) : const GurujiLogo()),
                             SizedBox(width: compact ? 8 : 12),
                             Flexible(
                               // One line always (narrow phones, large text): shrinks instead of wrapping.

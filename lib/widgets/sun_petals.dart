@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 import '../state/ui_prefs.dart';
 
 /// CP9 (Goutam, light sign-in page): a watercolour wash with real-looking, shiny sun rays —
-/// tapered rays with gaps between them that turn slowly — and two layers of lotus petals
-/// around the logo: the BACK layer turns right (clockwise), the FRONT layer turns left, in
-/// an endless loop. Still with reduced motion.
+/// tapered rays with gaps between them that turn slowly, behind the [LoginMandala]. Still
+/// with reduced motion. The painted lotus was replaced by the exact mandala (CP9v2).
 class SunPetalBackground extends StatefulWidget {
   const SunPetalBackground({super.key, required this.center, this.radius = 150});
 
@@ -47,13 +46,6 @@ class _SunPetalBackgroundState extends State<SunPetalBackground> with SingleTick
             builder: (_, _) => CustomPaint(
               key: const ValueKey('login-sun-rays'),
               painter: _RaysPainter(widget.center, _c.value * 2 * math.pi * 2, widget.radius),
-            ),
-          ),
-          AnimatedBuilder(
-            animation: _c,
-            builder: (_, _) => CustomPaint(
-              key: const ValueKey('login-petals'),
-              painter: _PetalsPainter(widget.center, widget.radius, back: _c.value * 2 * math.pi * 3, front: -_c.value * 2 * math.pi * 4.3),
             ),
           ),
         ]),
@@ -130,53 +122,6 @@ class _RaysPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RaysPainter old) => old.turn != turn || old.c != c;
-}
-
-/// Two rings of lotus petals: back (16 big petals, saffron/rose) and front (12 smaller
-/// petals, cream/gold), each petal a soft watercolour gradient with a darker tip vein.
-class _PetalsPainter extends CustomPainter {
-  _PetalsPainter(this.c, this.radius, {required this.back, required this.front});
-  final Offset c;
-  final double radius;
-  final double back;
-  final double front;
-
-  void _ring(Canvas canvas, Offset o, int n, double len, double width, double rot, List<Color> colors, Color vein) {
-    for (var i = 0; i < n; i++) {
-      final a = rot + i * 2 * math.pi / n;
-      canvas.save();
-      canvas.translate(o.dx, o.dy);
-      canvas.rotate(a);
-      final p = Path()
-        ..moveTo(0, 0)
-        ..cubicTo(width, -len * 0.25, width * 0.9, -len * 0.8, 0, -len)
-        ..cubicTo(-width * 0.9, -len * 0.8, -width, -len * 0.25, 0, 0)
-        ..close();
-      final rect = Rect.fromLTWH(-width, -len, width * 2, len);
-      canvas.drawPath(p, Paint()..shader = LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: colors).createShader(rect));
-      canvas.drawPath(
-          p,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = vein.withValues(alpha: 0.35));
-      canvas.drawLine(Offset(0, -len * 0.25), Offset(0, -len * 0.85), Paint()
-        ..strokeWidth = 0.8
-        ..color = vein.withValues(alpha: 0.3));
-      canvas.restore();
-    }
-  }
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final o = Offset(s.width * c.dx, s.height * c.dy);
-    _ring(canvas, o, 16, radius * 1.18, radius * 0.24, back, const [Color(0x00F7A15A), Color(0xB3F49A5C), Color(0xE6E2566B)], const Color(0xFF9B2C3E));
-    _ring(canvas, o, 12, radius * 0.92, radius * 0.25, front, const [Color(0x00FFE7B0), Color(0xD9FFE0A3), Color(0xF2F6B54C)], const Color(0xFFB0741F));
-    canvas.drawCircle(o, radius * 0.62, Paint()..shader = RadialGradient(colors: const [Color(0xFFFFFFFF), Color(0xF2FFF8EC), Color(0x00FFF8EC)], stops: const [0, 0.78, 1]).createShader(Rect.fromCircle(center: o, radius: radius * 0.62)));
-  }
-
-  @override
-  bool shouldRepaint(covariant _PetalsPainter old) => old.back != back || old.front != front || old.c != c;
 }
 
 /// The watercolour paper of the sign-in page (full screen, still).

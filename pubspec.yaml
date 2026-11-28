@@ -48,6 +48,7 @@ flutter:
     - assets/fonts/NotoSansDevanagari-Full.ttf
     - shorebird.yaml
     - assets/brand/
+    - assets/brand/login/
     - assets/brand/video/
   fonts:
     - family: NotoDeva

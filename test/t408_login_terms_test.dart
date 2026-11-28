@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/widgets/sun_petals.dart';
+import 'package:granthprabandhan/widgets/login_mandala.dart';
 import 'package:granthprabandhan/screens/login_screen.dart';
 import 'package:granthprabandhan/services/remote_config.dart';
 import 'package:granthprabandhan/state/ui_prefs.dart';
@@ -48,7 +49,10 @@ void main() {
   testWidgets('login: logo, aurora, arch card; both "बाद में" skip, Google button stays', (t) async {
     var skips = 0;
     await show(t, LoginPage(onSkip: () => skips++));
-    expect(find.byType(SunPetalBackground), findsOneWidget); // CP9: lotus + sun rays
+    expect(find.byType(SunPetalBackground), findsOneWidget); // CP9: shiny gapped rays
+    expect(find.byType(LoginMandala), findsOneWidget); // CP9v2: exact mandala, not the book logo
+    expect(find.byKey(const ValueKey('login-mandala')), findsOneWidget);
+    expect(find.image(const AssetImage('assets/brand/app_logo.png')), findsNothing);
     expect(find.byKey(const ValueKey('login-google')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-arch')), findsOneWidget);
     expect(t.takeException(), isNull);

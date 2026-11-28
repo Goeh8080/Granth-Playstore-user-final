@@ -20,6 +20,7 @@ import '../state/motion.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
 import '../widgets/sun_petals.dart';
+import '../widgets/login_mandala.dart';
 import '../widgets/common.dart';
 import '../theme/app_theme.dart';
 import 'legal_screen.dart' show LegalStandaloneScreen;
@@ -151,8 +152,6 @@ class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.onSkip});
   final VoidCallback? onSkip;
 
-  static const _logo = 'assets/brand/app_logo.png';
-
   /// t408 (approved 02-login-v1-logo): aurora background, "बाद में ›" top right, the arch card
   /// with the real logo, the bottom sheet with Google sign-in. Same buttons and callbacks.
   @override
@@ -197,26 +196,18 @@ class LoginPage extends StatelessWidget {
                           ),
                         ),
                 ),
-                // CP9 (Goutam): the logo on a lotus — the back petals turn right, the front ones
-                // left — in front of slowly turning, gapped, shiny sun rays.
+                // CP9v2 (Goutam): the exact lotus mandala (Guruji in the ornate circle) sits
+                // in front of the watercolour wash and the turning, gapped, shiny sun rays.
+                // Gold petals turn right, cream petals turn left; the photo stays still.
                 Expanded(
                   child: LayoutBuilder(builder: (context, c) {
-                    final r = math.min(c.maxWidth * 0.36, c.maxHeight * 0.30).clamp(70.0, 170.0);
+                    final r = math.min(c.maxWidth * 0.42, c.maxHeight * 0.34).clamp(80.0, 190.0);
+                    final mandala = math.min(c.maxWidth * 0.86, c.maxHeight * 0.58).clamp(200.0, 380.0);
                     return Stack(clipBehavior: Clip.none, children: [
                       Positioned.fill(child: SunPetalBackground(center: const Offset(0.5, 0.46), radius: r)),
                       Align(
                         alignment: const Alignment(0, -0.08),
-                        child: Column(
-                          key: const ValueKey('login-arch'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: r * 1.15,
-                              height: r * 1.15,
-                              child: Center(child: Image.asset(_logo, width: r * 1.1, filterQuality: FilterQuality.medium, semanticLabel: 'ग्रंथ प्रबंधन')),
-                            ),
-                          ],
-                        ),
+                        child: LoginMandala(key: const ValueKey('login-arch'), size: mandala),
                       ),
                       Positioned(
                         left: 24,

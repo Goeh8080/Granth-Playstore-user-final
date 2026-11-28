@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'bhakti_bodh.dart';
 import '../widgets/naam_counter.dart';
 import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -844,6 +845,8 @@ class _NavMenu extends StatelessWidget {
     // Round-4: the old "Topic" entry is now आज का प्रमाण — its own page (trending topics moved
     // to the top of the Topics page).
     ('calendar-days', 'आज का प्रमाण', '#/today', null),
+    // CP10 (Goutam): भक्ति बोध lives only here in the menu (not on the dashboard).
+    ('flower-2', 'भक्ति बोध', '', null),
   ];
 
   @override
@@ -891,6 +894,10 @@ class _NavMenu extends StatelessWidget {
           if (AppNav.I.menuOpen) AppNav.I.toggleMenu();
           if (it.$1 == 'calendar-days') {
             AppNav.I.openLink(it.$3);
+            return;
+          }
+          if (it.$1 == 'flower-2') {
+            BhaktiBodhPage.open(context);
             return;
           }
           HighlighterLauncher.open(context);

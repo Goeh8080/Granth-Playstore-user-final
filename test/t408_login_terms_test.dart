@@ -54,6 +54,7 @@ void main() {
     expect(find.byKey(const ValueKey('login-mandala')), findsOneWidget);
     expect(find.image(const AssetImage('assets/brand/app_logo.png')), findsNothing);
     expect(find.byKey(const ValueKey('login-google')), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-sheet-wash')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-arch')), findsOneWidget);
     expect(t.takeException(), isNull);
     await shot(t, 'login');

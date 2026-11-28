@@ -130,3 +130,31 @@ class WatercolourWash extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const RepaintBoundary(child: CustomPaint(key: ValueKey('login-wash'), painter: _WashPainter(), child: SizedBox.expand()));
 }
+
+/// Soft peach watercolour spray on the sign-in bottom sheet, blending into the page wash.
+class SheetPeachWash extends StatelessWidget {
+  const SheetPeachWash({super.key});
+  @override
+  Widget build(BuildContext context) => const RepaintBoundary(child: CustomPaint(key: ValueKey('login-sheet-wash'), painter: _SheetPeachPainter(), child: SizedBox.expand()));
+}
+
+class _SheetPeachPainter extends CustomPainter {
+  const _SheetPeachPainter();
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = Offset.zero & s;
+    // Graduates from the page's warm peach into a light cream so the sheet is not a hard white box.
+    canvas.drawRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF1E0), Color(0xFFFFE6C8), Color(0xFFFFF6EA)]).createShader(r));
+    void bloom(double x, double y, double rad, Color c) {
+      final o = Offset(s.width * x, s.height * y);
+      final rr = s.shortestSide * rad;
+      canvas.drawCircle(o, rr, Paint()..shader = RadialGradient(colors: [c.withValues(alpha: c.a * 0.7), c.withValues(alpha: c.a * 0.35), c.withValues(alpha: 0)], stops: const [0, 0.62, 1]).createShader(Rect.fromCircle(center: o, radius: rr)));
+    }
+    bloom(0.12, 0.18, 0.85, const Color(0x55FFC58A));
+    bloom(0.88, 0.08, 0.70, const Color(0x40F4B184));
+    bloom(0.55, 0.95, 0.90, const Color(0x38FFD2A8));
+    bloom(0.05, 0.75, 0.55, const Color(0x28E8A87C));
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}

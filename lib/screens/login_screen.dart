@@ -219,13 +219,17 @@ class LoginPage extends StatelessWidget {
                   }),
                 ),
                 Container(
-                  padding: EdgeInsets.fromLTRB(24, 22, 24, 14 + MediaQuery.paddingOf(context).bottom),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFFFFFFF),
                     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                     boxShadow: [BoxShadow(color: Color(0x1A4A2C0A), blurRadius: 18, offset: Offset(0, -4))],
                   ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                    child: Stack(children: [
+                      const Positioned.fill(child: SheetPeachWash()),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(24, 22, 24, 14 + MediaQuery.paddingOf(context).bottom),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                     if (onSkip != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -300,6 +304,9 @@ class LoginPage extends StatelessWidget {
                       ),
                     ),
                   ]),
+                      ),
+                    ]),
+                  ),
                 ),
               ],
             ),

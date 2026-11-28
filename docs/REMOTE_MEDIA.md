@@ -4,7 +4,7 @@ The app reads the **public media manifest** (Backend Developer contract, 21 Nov 
 **no** config fields: nothing in `config.json` / the structure carries media URLs.
 
 ```
-GET https://granth.wnmsolutions.com/media/manifest.json
+GET https://granth-admin.vedpuran8090.workers.dev/media/manifest.json
 ```
 
 * Fetched next to the signed config refresh (at most every 5 min), with `If-None-Match` (ETag);
@@ -46,8 +46,8 @@ only. Any load / play error → fallback (below).
 
 | placement | where | fallback |
 | --- | --- | --- |
-| `chooser_folders` | once-only "आप ग्रंथ कैसे देखना चाहेंगे" chooser + Settings → ग्रंथ दृश्य, option **फ़ोल्डर** | bundled lotus (`assets/brand/video/lotus_folders.mp4`, loops) |
-| `chooser_list` | same, option **एक सूची** | bundled book (`assets/brand/video/book_list.mp4`, loops) |
+| `chooser_folders` | once-only "आप ग्रंथ कैसे देखना चाहेंगे" chooser + Settings → ग्रंथ दृश्य, option **फ़ोल्डर** | bundled lotus (`assets/brand/video/chooser_folders.mp4`, loops) |
+| `chooser_list` | same, option **एक सूची** | bundled book (`assets/brand/video/chooser_list.mp4`, loops) |
 | `folder` + `target` | that folder's tile / header picture (priority: video › icon › built-in) | admin icon, then built-in v3 icon |
 | `granths` (no target) | small picture in the Granth tab header | normal header icon |
 

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
@@ -24,7 +25,18 @@ void main() {
       expect(b.url, startsWith('https://www.jagatgururampalji.org/'));
       expect(b.url, endsWith('.pdf'));
     }
-    expect(kAartis.map((a) => a.id), ['morning', 'noon', 'evening']);
+    expect(kAartis.map((a) => a.id), ['manglacharan', 'morning', 'noon', 'evening']);
+    expect({for (final a in kAartis) a.id: a.title}['manglacharan'], 'मंगलाचरण');
+    expect({for (final a in kAartis) a.id: a.title}['morning'], 'नित्य नियम');
+    expect({for (final a in kAartis) a.id: a.title}['noon'], 'असुर निकंदन रमैणी');
+    expect({for (final a in kAartis) a.id: a.title}['evening'], 'संध्या आरती');
+    expect(kAartis.first.asset, kManglacharanAsset);
+    expect(File(kManglacharanAsset).existsSync(), isTrue);
+    expect(File(kManglacharanAsset).lengthSync(), lessThan(15 * 1024 * 1024));
+    expect(File(kManglacharanAsset).lengthSync(), greaterThan(500 * 1024));
+    expect(kAartiStreamUrl['morning'], contains('jagatgururampalji.org'));
+    expect(kAartiStreamUrl['noon'], contains('Asurnikandanrameni.mp3'));
+    expect(kAartiStreamUrl['evening'], contains('Sandhyaaarti.mp3'));
     expect(aartiVideo('morning'), MediaManifest.I.videoFor('aarti', target: 'morning'));
   });
 
@@ -48,6 +60,25 @@ void main() {
     for (final x in kAartis) {
       expect(find.byKey(ValueKey('aarti-${x.id}')), findsOneWidget);
     }
+    await t.tap(find.byKey(const ValueKey('aarti-manglacharan')));
+    await settle(t);
+    expect(find.byType(AartiPlayerPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('aarti-art')), findsOneWidget);
+    expect(find.byKey(const ValueKey('aarti-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('aarti-seek')), findsOneWidget);
+    expect(find.text('मंगलाचरण'), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    expect(t.takeException(), isNull);
+    // restore app for the books half of this test
+    await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t);
+    AppNav.I.toggleMenu();
+    await settle(t);
+    await t.tap(find.byKey(const ValueKey('nav-flower-2')));
+    await settle(t);
+    await t.tap(find.byKey(const ValueKey('bb-aarti')));
+    await settle(t);
     await t.pageBack();
     await settle(t);
     await t.tap(find.byKey(const ValueKey('bb-books')));

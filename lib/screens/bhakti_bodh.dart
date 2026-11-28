@@ -2,17 +2,17 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
 
 import '../services/file_actions.dart';
-import '../services/media_manifest.dart';
 import '../services/storage.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
+import '../widgets/aarti_player.dart';
+export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
 
 /// CP10 (Goutam) — भक्ति बोध, opened only from the ☰ menu (never on the dashboard): two
-/// square cards, आरती (the three daily aartis; a tap plays its video) and गुरुजी की पुस्तकें
+/// square cards, आरती (मंगलाचरण and the three daily aartis; a tap opens the in-app audio player) and गुरुजी की पुस्तकें
 /// (every book of the eBook app, in our look). Books are NOT bundled: each PDF is downloaded
 /// from its link the first time it is opened, then kept on the phone.
 class BhaktiBodhPage extends StatelessWidget {
@@ -28,7 +28,7 @@ class BhaktiBodhPage extends StatelessWidget {
           builder: (context, c) => Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'दिन में 3 बार', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPage())))),
+              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPage())))),
               const SizedBox(width: 14),
               Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${kGurujiBooks.length} पुस्तकें', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GurujiBooksPage())))),
             ]),
@@ -84,40 +84,12 @@ class _SquareCard extends StatelessWidget {
 
 // ── आरती ────────────────────────────────────────────────────────────────────
 
-class Aarti {
-  const Aarti(this.id, this.title, this.time, this.youtubeQuery);
-  final String id;
-  final String title;
-  final String time;
-  final String youtubeQuery;
-}
-
-/// The three daily aartis of the SRJM app's नित्य नियम.
-const kAartis = [
-  Aarti('morning', 'सुबह की आरती — नित्य नियम', 'प्रातः', 'Sant Rampal Ji Maharaj nitya niyam subah aarti'),
-  Aarti('noon', 'दोपहर — असुर निकंदन रमैणी', 'दोपहर', 'Sant Rampal Ji Maharaj asur nikandan ramaini'),
-  Aarti('evening', 'संध्या आरती', 'सायं', 'Sant Rampal Ji Maharaj sandhya aarti'),
-];
-
-/// The aarti's video: the admin's clip (media manifest placement `aarti`, target = the id;
-/// R2 / direct / Firebase play inside the app), else YouTube (search) in the YouTube app.
-ManifestVideo? aartiVideo(String id) => MediaManifest.I.videoFor('aarti', target: id);
-
-Future<void> playAarti(BuildContext context, Aarti a) async {
-  final v = aartiVideo(a.id);
-  if (v != null) {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _VideoPage(title: a.title, url: v.url)));
-    return;
-  }
-  await FileActions.openUrl('https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(a.youtubeQuery)}');
-}
-
 class AartiPage extends StatelessWidget {
   const AartiPage({super.key});
   @override
   Widget build(BuildContext context) => _Shell(
         title: 'आरती',
-        subtitle: 'दिन में 3 बार · छूकर चलाएँ',
+        subtitle: 'मंगलाचरण और दिन में 3 बार · छूकर सुनें',
         child: ListView(padding: const EdgeInsets.all(16), children: [
           for (final a in kAartis) ...[
             GCard(
@@ -142,61 +114,6 @@ class AartiPage extends StatelessWidget {
         ]),
       );
 }
-
-class _VideoPage extends StatefulWidget {
-  const _VideoPage({required this.title, required this.url});
-  final String title;
-  final String url;
-  @override
-  State<_VideoPage> createState() => _VideoPageState();
-}
-
-class _VideoPageState extends State<_VideoPage> {
-  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-  bool _failed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.initialize().then((_) {
-      if (mounted) setState(() {});
-      _c.play();
-    }).catchError((Object _) {
-      if (mounted) setState(() => _failed = true);
-    });
-    _c.addListener(() {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(widget.title, style: GText.sans(size: 15, color: Colors.white))),
-        body: Center(
-          child: _failed
-              ? Text('वीडियो नहीं चल पाया', style: GText.sans(size: 15, color: Colors.white70))
-              : !_c.value.isInitialized
-                  ? const CircularProgressIndicator(color: GColors.gold)
-                  : GestureDetector(
-                      onTap: () => _c.value.isPlaying ? _c.pause() : _c.play(),
-                      child: Stack(alignment: Alignment.center, children: [
-                        AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c)),
-                        if (!_c.value.isPlaying) const Icon(Icons.play_circle_fill, size: 72, color: Colors.white70),
-                        Positioned(left: 0, right: 0, bottom: 0, child: VideoProgressIndicator(_c, allowScrubbing: true, colors: const VideoProgressColors(playedColor: GColors.gold))),
-                      ]),
-                    ),
-        ),
-      );
-}
-
-// ── गुरुजी की पुस्तकें ─────────────────────────────────────────────────────────
 
 class GurujiBook {
   const GurujiBook(this.title, this.file);

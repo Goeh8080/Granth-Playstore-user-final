@@ -50,6 +50,7 @@ flutter:
     - assets/brand/
     - assets/brand/login/
     - assets/brand/video/
+    - assets/brand/aarti/
   fonts:
     - family: NotoDeva
       fonts:

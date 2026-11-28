@@ -19,6 +19,7 @@ import '../services/storage.dart';
 import '../state/motion.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
+import '../widgets/sun_petals.dart';
 import '../widgets/common.dart';
 import '../theme/app_theme.dart';
 import 'legal_screen.dart' show LegalStandaloneScreen;
@@ -152,18 +153,6 @@ class LoginPage extends StatelessWidget {
 
   static const _logo = 'assets/brand/app_logo.png';
 
-  Widget _feature(String icon, String label) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 46,
-          height: 46,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: GColors.paper, borderRadius: BorderRadius.circular(14), border: Border.all(color: GColors.goldLight)),
-          child: GIcon(icon, size: 20, color: GColors.maroon),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.brown)),
-      ]);
-
   /// t408 (approved 02-login-v1-logo): aurora background, "बाद में ›" top right, the arch card
   /// with the real logo, the bottom sheet with Google sign-in. Same buttons and callbacks.
   @override
@@ -175,7 +164,8 @@ class LoginPage extends StatelessWidget {
     child: Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(children: [
-        const Positioned.fill(child: AuroraBackground()),
+        // CP9: light watercolour paper (the old aurora is no longer used here)
+        const Positioned.fill(child: WatercolourWash()),
         SafeArea(
           bottom: false,
           child: ListenableBuilder(
@@ -207,33 +197,35 @@ class LoginPage extends StatelessWidget {
                           ),
                         ),
                 ),
+                // CP9 (Goutam): the logo on a lotus — the back petals turn right, the front ones
+                // left — in front of slowly turning, gapped, shiny sun rays.
                 Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Container(
-                        key: const ValueKey('login-arch'),
-                        constraints: const BoxConstraints(maxWidth: 400),
-                        padding: const EdgeInsets.fromLTRB(20, 40, 20, 24),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFFFF).withValues(alpha: 0.72),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(200), bottom: Radius.circular(28)),
-                          border: Border.all(color: GColors.goldLight, width: 1.2),
+                  child: LayoutBuilder(builder: (context, c) {
+                    final r = math.min(c.maxWidth * 0.36, c.maxHeight * 0.30).clamp(70.0, 170.0);
+                    return Stack(clipBehavior: Clip.none, children: [
+                      Positioned.fill(child: SunPetalBackground(center: const Offset(0.5, 0.46), radius: r)),
+                      Align(
+                        alignment: const Alignment(0, -0.08),
+                        child: Column(
+                          key: const ValueKey('login-arch'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: r * 1.15,
+                              height: r * 1.15,
+                              child: Center(child: Image.asset(_logo, width: r * 1.1, filterQuality: FilterQuality.medium, semanticLabel: 'ग्रंथ प्रबंधन')),
+                            ),
+                          ],
                         ),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Image.asset(_logo, width: 236, filterQuality: FilterQuality.medium, semanticLabel: 'ग्रंथ प्रबंधन'),
-                          const SizedBox(height: 14),
-                          Text('सत ग्रंथों के प्रमाण, एक जगह', textAlign: TextAlign.center, style: GText.sans(size: 15.5, weight: FontWeight.w600, color: GColors.brown)),
-                          const SizedBox(height: 22),
-                          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                            _feature('library', 'पवित्र ग्रंथ'),
-                            _feature('image', 'शास्त्र प्रमाण'),
-                            _feature('sparkles', 'तत्त्व AI'),
-                          ]),
-                        ]),
                       ),
-                    ),
-                  ),
+                      Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: 14,
+                        child: Text('सत ग्रंथों के प्रमाण, एक जगह', textAlign: TextAlign.center, style: GText.sans(size: 16, weight: FontWeight.w700, color: GColors.maroon)),
+                      ),
+                    ]);
+                  }),
                 ),
                 Container(
                   padding: EdgeInsets.fromLTRB(24, 22, 24, 14 + MediaQuery.paddingOf(context).bottom),

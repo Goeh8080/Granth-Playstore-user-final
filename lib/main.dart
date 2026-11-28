@@ -253,6 +253,12 @@ class _GranthAppState extends State<GranthApp> with WidgetsBindingObserver {
       home: widget.splash
           ? AnimatedSplash(
               ready: widget.ready,
+              // CP2: the 4 s intro clip after the native splash (tap to skip).
+              video: kSplashIntroVideo,
+              poster: kSplashIntroPoster,
+              duration: const Duration(milliseconds: 4000),
+              maxWait: const Duration(milliseconds: 4000), // never waits on the network past the clip
+              hardLimit: const Duration(milliseconds: 6500),
               child: const LoginGate(child: HomeShell()),
             )
           : const LoginGate(child: HomeShell()),

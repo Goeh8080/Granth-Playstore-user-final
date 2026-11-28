@@ -47,7 +47,7 @@ void main() {
     await t.pumpWidget(RepaintBoundary(key: key, child: const GranthApp(links: false)));
     expect(find.byKey(AnimatedSplash.overlayKey), findsOneWidget);
     const fps = 30;
-    for (var i = 0; i < fps * 4.4; i++) {
+    for (var i = 0; i < fps * 5.2; i++) { // CP2: 4 s intro clip + 0.52 s hand-over
       await t.pump(const Duration(microseconds: 1000000 ~/ fps));
       if (!_capture) continue;
       await t.runAsync(() async {

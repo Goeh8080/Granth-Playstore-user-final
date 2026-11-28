@@ -123,7 +123,7 @@ void main() {
     }
   }
 
-  testWidgets('splash reaches home within 4 s while the network is silent, then shows error + retry', (tester) async {
+  testWidgets('splash (4 s intro clip, CP2) reaches home within 5 s while the network is silent, then shows error + retry', (tester) async {
     // The network stays silent until the test releases it (well after the splash is gone).
     final a = FakeAdapter()..mode = Mode.gated;
     await bootWith(tester, a, timeout: const Duration(seconds: 20));
@@ -131,7 +131,7 @@ void main() {
     expect(find.byKey(AnimatedSplash.overlayKey), findsOneWidget);
     expect(find.text('Dashboard'), findsOneWidget); // home is built underneath
 
-    await advance(tester, const Duration(seconds: 4));
+    await advance(tester, const Duration(seconds: 5));
     // The splash overlay is gone: only the home shell remains.
     expect(find.byKey(AnimatedSplash.overlayKey), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
@@ -163,7 +163,7 @@ void main() {
   testWidgets('splash reaches home when the network fails immediately', (tester) async {
     final a = FakeAdapter()..mode = Mode.fail;
     await bootWith(tester, a);
-    await advance(tester, const Duration(milliseconds: 3600));
+    await advance(tester, const Duration(milliseconds: 5000));
     expect(find.byKey(AnimatedSplash.overlayKey), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
     await realWait(tester, const Duration(milliseconds: 500));

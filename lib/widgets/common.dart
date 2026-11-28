@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import '../services/search_history.dart';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -696,9 +698,86 @@ class LogoIcon extends StatelessWidget {
       );
 }
 
-/// Goutam: the top header's left gold icon is Guruji's face (a circular crop of the Sant
-/// Rampal Ji Maharaj photo) in a gold ring, in place of the mala logo. The opening splash keeps
-/// [LogoIcon].
+/// A cheap diagonal light sweep over the header mala (~2.5 s loop) with a soft glow.
+/// Tickers pause automatically when this is offstage or [TickerMode] is off.
+class MalaShine extends StatefulWidget {
+  const MalaShine({super.key, required this.child, this.size = 48});
+  final Widget child;
+  final double size;
+  @override
+  State<MalaShine> createState() => _MalaShineState();
+}
+
+class _MalaShineState extends State<MalaShine> with SingleTickerProviderStateMixin {
+  static final bool _inTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
+
+  @override
+  void initState() {
+    super.initState();
+    // Infinite tickers break pumpAndSettle in tests; the shine still mounts.
+    if (!_inTest) _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(widget.size / 4);
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _c.value;
+        final glow = (1 - (t - 0.5).abs() * 2).clamp(0.0, 1.0);
+        return KeyedSubtree(
+          key: const ValueKey('header-mala-logo'),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: r,
+              boxShadow: [
+                BoxShadow(color: Color.fromRGBO(255, 243, 196, 0.22 * glow), blurRadius: 6 + 5 * glow, spreadRadius: glow),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: r,
+              child: Stack(alignment: Alignment.center, children: [
+                child!,
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment(-1.6 + 3.2 * t, -1.6 + 3.2 * t),
+                          end: Alignment(-0.9 + 3.2 * t, -0.9 + 3.2 * t),
+                          colors: const [
+                            Color(0x00FFFFFF),
+                            Color(0x00FFFFFF),
+                            Color(0x73FFFFFF),
+                            Color(0x00FFFFFF),
+                            Color(0x00FFFFFF),
+                          ],
+                          stops: const [0.0, 0.35, 0.5, 0.65, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Circular crop of Guruji's photo (used where a face medallion is needed; the app header
+/// uses [LogoIcon] / [MalaShine]). The sign-in mandala uses [kGurujiFace] directly.
 const kGurujiFace = 'assets/brand/guruji_face.png';
 
 class GurujiLogo extends StatelessWidget {

@@ -229,8 +229,8 @@ const kGurujiBooks = [
   GurujiBook('धरती पर अवतार', 'Dharti_Par_Avtar.pdf'),
   GurujiBook('धरती ऊपर स्वर्ग', 'Dharti-Upar-Swarg.pdf'),
   GurujiBook('सचखण्ड का संदेश', 'sachkhand_ka_sandesh.pdf'),
-  GurujiBook('आग', 'aag.pdf'),
-  GurujiBook('पुस्तक — KKKR', 'kkkr.pdf'), // title not in the eBook app bundle; admin can rename
+  GurujiBook('अद्वितीय आध्यात्मिक ज्ञान', 'aag.pdf'),
+  GurujiBook('करौंथा काण्ड का रहस्य', 'kkkr.pdf'),
   GurujiBook('बाइबल — भाग 1', 'babpart1.pdf'),
   GurujiBook('बाइबल — भाग 2', 'babpart2.pdf'),
 ];

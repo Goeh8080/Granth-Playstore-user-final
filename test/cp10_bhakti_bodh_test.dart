@@ -18,6 +18,8 @@ void main() {
   test('books are remote links, all on jagatgururampalji.org, no duplicates', () {
     expect(kGurujiBooks.length, 26);
     expect(kGurujiBooks.map((b) => b.file).toSet().length, kGurujiBooks.length);
+    expect({for (final b in kGurujiBooks) b.file: b.title}['kkkr.pdf'], 'करौंथा काण्ड का रहस्य');
+    expect({for (final b in kGurujiBooks) b.file: b.title}['aag.pdf'], 'अद्वितीय आध्यात्मिक ज्ञान');
     for (final b in kGurujiBooks) {
       expect(b.url, startsWith('https://www.jagatgururampalji.org/'));
       expect(b.url, endsWith('.pdf'));

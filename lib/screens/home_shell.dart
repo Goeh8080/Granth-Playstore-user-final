@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../widgets/naam_counter.dart';
 import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
@@ -606,6 +607,9 @@ class _Mast extends StatelessWidget {
                       },
                     ),
                     _MastBtn(icon: 'images', onTap: () => nav.go('#/gallery'), size: compact ? 38 : 44),
+                    const SizedBox(width: 6),
+                    // CP8: the SRJM counter, just left of settings.
+                    CounterMastButton(size: compact ? 38 : 44),
                     const SizedBox(width: 6),
                     _MastBtn(icon: 'settings', onTap: () => openSettings(context), size: compact ? 38 : 44),
                     const SizedBox(width: 6),

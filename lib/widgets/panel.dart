@@ -33,6 +33,46 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // CP1 (Goutam): the 1×1 / 2×2 / 3×3 switch sits on the right of the title row, just
+    // above the "Multiple … PDF" button, so the search bar below takes the full width.
+    final tl = tools;
+    if (tl is Tools && tl.grid is GridSwitch) {
+      final right = Column(
+        key: const ValueKey('header-grid-stack'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          tl.grid,
+          if (trailing != null) ...[const SizedBox(height: 8), trailing!],
+        ],
+      );
+      final titleCol = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(title, maxLines: 1, softWrap: false, style: GText.display(size: 28, color: GColors.maroon, height: 1.1)),
+        ),
+        const SizedBox(height: 2),
+        Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 13, color: GColors.muted, height: 1.5)),
+      ]);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        LayoutBuilder(
+          builder: (context, c) => Row(children: [
+            leading ?? IconBox(tone: tone, icon: icon),
+            const SizedBox(width: 12),
+            Expanded(child: titleCol),
+            const SizedBox(width: 10),
+            // Pinned to the right edge; shrinks (never overflows) on narrow phones / big text.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: c.maxWidth * 0.5),
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: right),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        tl.search,
+      ]);
+    }
     if (trailing != null && trailingLow) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Row(children: [
@@ -107,7 +147,8 @@ class StickyHeader extends StatelessWidget {
       );
 }
 
-/// `.granth-tools` — grid switch + search, space-between.
+/// `.granth-tools` — grid switch + search. Inside a [PageHeader] the switch is moved up to
+/// the title row (above the trailing button) and the search takes the full width.
 class Tools extends StatelessWidget {
   const Tools({super.key, required this.grid, required this.search});
   final Widget grid;

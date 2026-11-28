@@ -51,6 +51,10 @@ flutter:
     - assets/brand/login/
     - assets/brand/video/
     - assets/brand/aarti/
+    - assets/brand/ebook/covers/
+    - assets/brand/ebook/reader/
+  shaders:
+    - shaders/page_curl.frag
   fonts:
     - family: NotoDeva
       fonts:

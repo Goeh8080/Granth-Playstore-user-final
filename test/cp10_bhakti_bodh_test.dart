@@ -86,4 +86,38 @@ void main() {
     expect(find.byKey(ValueKey('book-open-${kGurujiBooks.first.file}')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('ebook covers open the in-app reader with eBook-app chrome', (t) async {
+    t.view.physicalSize = const Size(412, 915);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final book = kGurujiBooks.first;
+    expect(kGurujiCoverAsset.containsKey('gyan_ganga_hindi.pdf'), isTrue);
+    await t.pumpWidget(MaterialApp(
+      home: Builder(builder: (c) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Navigator.of(c).push(MaterialPageRoute(
+            builder: (_) => EbookReaderPage(key: const ValueKey('ebook-reader-test'), book: book, pdfPath: '/tmp/no.pdf', playOpen: false),
+          ));
+        });
+        return const SizedBox.shrink();
+      }),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byType(EbookReaderPage), findsOneWidget);
+    expect(find.text('Page 1 of 4'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ebook-slider')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ebook-close')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ebook-page')), findsOneWidget);
+    expect(find.byTooltip('Go to page'), findsOneWidget);
+    expect(find.byTooltip('Close book'), findsOneWidget);
+    await t.tap(find.byTooltip('Next page'));
+    await t.pumpAndSettle();
+    expect(find.text('Page 2 of 4'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('ebook-close')));
+    await t.pumpAndSettle();
+    expect(find.byType(EbookReaderPage), findsNothing);
+    expect(t.takeException(), isNull);
+  });
 }

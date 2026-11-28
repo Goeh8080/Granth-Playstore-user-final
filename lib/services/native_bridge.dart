@@ -110,6 +110,27 @@ class NativeBridge {
     }
   }
 
+  /// Count of pages in a local PDF (Android PdfRenderer). Null off-device or on failure.
+  static Future<int?> pdfPageCount(String path) async {
+    try {
+      final r = await _ch.invokeMethod<Object?>('pdfPageCount', {'path': path}).timeout(const Duration(seconds: 8));
+      final n = r is int ? r : (r is num ? r.toInt() : null);
+      return n != null && n > 0 ? n : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Renders one 0-based PDF page to a JPEG at [out]. False off-device or on failure.
+  static Future<bool> renderPdfPage({required String path, required int page, required String out, int maxSide = 1600}) async {
+    try {
+      final r = await _ch.invokeMethod<Object?>('renderPdfPage', {'path': path, 'page': page, 'out': out, 'maxSide': maxSide}).timeout(const Duration(seconds: 30));
+      return r == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// `exitApp` — finishes the task only after the in-app confirm.
   static Future<void> exitApp() async {
     try {

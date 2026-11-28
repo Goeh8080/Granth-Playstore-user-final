@@ -8,6 +8,8 @@ import '../services/storage.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
 import '../widgets/aarti_player.dart';
+import '../widgets/ebook_reader.dart';
+export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
 export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
 
@@ -186,46 +188,63 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
       }
       if (mounted) setState(() => _progress.remove(b.file));
     }
-    final ok = await FileActions.open(f.path, b.file);
-    if (!ok) Toast.show('PDF खोलने के लिए कोई ऐप नहीं मिला');
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => EbookReaderPage(key: ValueKey('ebook-reader-${b.file}'), book: b, pdfPath: f.path, playOpen: true),
+    ));
+  }
+
+  Widget _coverOf(GurujiBook b) {
+    final a = kGurujiCoverAsset[b.file];
+    final cached = File('${Store.I.root.path}/ebooks/covers/${b.file}.jpg');
+    Widget img;
+    if (a != null) {
+      img = Image.asset(a, fit: BoxFit.cover, gaplessPlayback: true);
+    } else if (cached.existsSync()) {
+      img = Image.file(cached, fit: BoxFit.cover, gaplessPlayback: true);
+    } else {
+      img = const ColoredBox(color: Color(0xFFF5E6C8), child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)));
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(6), child: img);
   }
 
   @override
   Widget build(BuildContext context) => _Shell(
         title: 'गुरुजी की पुस्तकें',
         subtitle: 'संत रामपाल जी महाराज · ${kGurujiBooks.length} पुस्तकें',
-        child: ListView.separated(
-          padding: const EdgeInsets.all(16),
+        child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.62),
           itemCount: kGurujiBooks.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, i) {
             final b = kGurujiBooks[i];
             final p = _progress[b.file];
             final have = bookFile(b).existsSync();
             return GCard(
               key: ValueKey('book-${b.file}'),
-              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-              child: Row(children: [
-                const IconBox(tone: Tone.maroon, icon: 'book-open', size: 44, radius: 12, iconSize: 20),
-                const SizedBox(width: 12),
+              onTap: () => _open(b),
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${i + 1}. ${b.title}', style: GText.sans(size: 15, weight: FontWeight.w800, color: GColors.maroon, height: 1.3)),
-                    const SizedBox(height: 3),
+                  child: Stack(fit: StackFit.expand, children: [
+                    DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]), child: _coverOf(b)),
+                    Positioned.fill(child: KeyedSubtree(key: ValueKey('book-cover-${b.file}'), child: const SizedBox.expand())),
                     if (p != null)
-                      ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: p == 0 ? null : p, minHeight: 4, color: GColors.saffron, backgroundColor: GColors.creamDark))
-                    else
-                      Text(have ? 'फ़ोन में सेव · ऑफ़लाइन पढ़ें' : 'PDF · पहली बार खोलने पर डाउनलोड', style: GText.sans(size: 12, color: GColors.muted)),
+                      ColoredBox(color: const Color(0x88000000), child: Center(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text('Downloading · ${(p * 100).round()}%', style: GText.sans(size: 11, weight: FontWeight.w700, color: GColors.goldLight)),
+                        const SizedBox(height: 6),
+                        ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: p == 0 ? null : p, minHeight: 4, color: GColors.gold, backgroundColor: const Color(0x44FFFFFF))),
+                      ])))),
                   ]),
                 ),
-                const SizedBox(width: 8),
-                Pill(key: ValueKey('book-open-${b.file}'), label: p != null ? '…' : 'PDF खोलें', tone: PillTone.maroon, onTap: () => _open(b)),
-                IconButton(
-                  key: ValueKey('book-share-${b.file}'),
-                  tooltip: 'शेयर',
-                  onPressed: () => FileActions.shareText(b.title, b.url),
-                  icon: const GIcon('share-2', size: 18, color: GColors.brown),
-                ),
+                const SizedBox(height: 8),
+                Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 13, weight: FontWeight.w800, color: GColors.maroon, height: 1.25)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Expanded(child: Text(p != null ? '…' : (have ? 'ऑफ़लाइन' : 'PDF'), style: GText.sans(size: 11, color: GColors.muted))),
+                  GestureDetector(key: ValueKey('book-open-${b.file}'), onTap: () => _open(b), child: Text('खोलें', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.maroon))),
+                  IconButton(key: ValueKey('book-share-${b.file}'), tooltip: 'शेयर', padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 32, minHeight: 32), onPressed: () => FileActions.shareText(b.title, b.url), icon: const GIcon('share-2', size: 16, color: GColors.brown)),
+                ]),
               ]),
             );
           },

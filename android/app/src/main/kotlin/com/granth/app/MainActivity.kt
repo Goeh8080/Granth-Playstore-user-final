@@ -197,6 +197,8 @@ class MainActivity : FlutterActivity() {
                 "openNotificationSettings" -> {
                     result.success(openNotificationSettings())
                 }
+                "pdfPageCount" -> pdfPageCount(call, result)
+                "renderPdfPage" -> renderPdfPage(call, result)
                 "openHighlighter" -> openHighlighter(call, result)
                 "exitApp" -> {
                     result.success(null)
@@ -212,6 +214,53 @@ class MainActivity : FlutterActivity() {
      * in the touch path) on the page Flutter's local server is serving. The call completes when
      * the Activity closes, so Flutter knows when to let the background download continue.
      */
+    private fun pdfPageCount(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        if (path.isNullOrEmpty()) { result.error("args", "path", null); return }
+        try {
+            android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                android.graphics.pdf.PdfRenderer(pfd).use { r -> result.success(r.pageCount) }
+            }
+        } catch (e: Exception) {
+            result.error("pdf", e.message, null)
+        }
+    }
+
+    private fun renderPdfPage(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        val out = call.argument<String>("out")
+        val page = call.argument<Int>("page") ?: 0
+        val maxSide = call.argument<Int>("maxSide") ?: 1600
+        if (path.isNullOrEmpty() || out.isNullOrEmpty()) { result.error("args", "path/out", null); return }
+        Thread {
+            try {
+                android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    android.graphics.pdf.PdfRenderer(pfd).use { renderer ->
+                        if (page < 0 || page >= renderer.pageCount) throw IllegalArgumentException("page")
+                        renderer.openPage(page).use { pg ->
+                            val scale = maxSide.toFloat() / maxOf(pg.width, pg.height)
+                            val w = maxOf(1, (pg.width * scale).toInt())
+                            val h = maxOf(1, (pg.height * scale).toInt())
+                            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            pg.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val part = java.io.File("$out.part")
+                            part.parentFile?.mkdirs()
+                            java.io.FileOutputStream(part).use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, it) }
+                            bmp.recycle()
+                            val dest = java.io.File(out)
+                            if (dest.exists()) dest.delete()
+                            if (!part.renameTo(dest)) throw IllegalStateException("rename")
+                        }
+                    }
+                }
+                runOnUiThread { result.success(true) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("pdf", e.message, null) }
+            }
+        }.start()
+    }
+
     private fun openHighlighter(call: MethodCall, result: MethodChannel.Result) {
         val url = call.argument<String>("url")
         if (url == null || HlLogic.originOf(url) == null) {

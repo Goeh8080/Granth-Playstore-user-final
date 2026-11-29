@@ -20,6 +20,7 @@ void main() {
   });
   tearDown(() async {
     fb.debugGoogleStep = null;
+    fb.signInTimeout = kSignInTimeout;
     await fb.debugSetAccount(null);
   });
 
@@ -78,6 +79,29 @@ void main() {
     final e = await fb.signIn();
     expect(e, contains('clientConfigurationError: bad sha'));
     expect(fb.debugGoogleCalls, ['authenticate']);
+  });
+
+  test('a hung sign-in is cut off at 10 s, partial state is cleared, and the user can retry', () async {
+    fb.signInTimeout = const Duration(milliseconds: 40);
+    fb.debugGoogleStep = (s) async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      return s == 'authenticate' ? 'id' : acc;
+    };
+    final e = await fb.signIn();
+    expect(e, kSignInFailed);
+    expect(fb.error, kSignInFailed);
+    expect(fb.signedIn, isFalse);
+    expect(fb.busy, isFalse);
+    // A late picker result must not log the user in after the abort.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(fb.signedIn, isFalse);
+    expect(fb.busy, isFalse);
+    // Button can be used again: a second, quick attempt succeeds.
+    fb.debugGoogleStep = (s) async => s == 'authenticate' ? 'id' : acc;
+    fb.signInTimeout = kSignInTimeout;
+    expect(await fb.signIn(), isNull);
+    expect(fb.signedIn, isTrue);
+    expect(fb.busy, isFalse);
   });
 
   test('gradle: debug and release use the Satlok key; no key.properties → every build fails', () {

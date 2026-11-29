@@ -28,6 +28,11 @@ import '../util/log.dart';
 /// Optional Web OAuth client id (when google-services.json carries none).
 const String kGoogleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID', defaultValue: '386256348529-55gsprsn906i00e6726tu1gdo253kipv.apps.googleusercontent.com');
 
+/// Wall-clock cap for a Google sign-in attempt (picker + Firebase). After this the
+/// attempt is cancelled, partial Google/Firebase state is cleared, and the user can retry.
+const Duration kSignInTimeout = Duration(seconds: 10);
+const String kSignInFailed = 'Sign-in failed, try again';
+
 /// FCM topics (provisional until CONTRACT.md names them; see round14_backend_needs.md).
 /// CONTRACT §6.3 FCM topics. `all` is always on (unless `flags.notifications_enabled` is false).
 class PushTopics {
@@ -162,10 +167,14 @@ class FirebaseBridge extends ChangeNotifier {
   @visibleForTesting
   final List<String> debugSignOutCalls = [];
 
-  Future<void> _gReady() => _gInit ??= GoogleSignIn.instance.initialize(serverClientId: kGoogleWebClientId.isEmpty ? null : kGoogleWebClientId).catchError((Object e) {
+  Future<void> _gReady() => _gInit ??= GoogleSignIn.instance.initialize(serverClientId: kGoogleWebClientId.isEmpty ? null : kGoogleWebClientId).timeout(const Duration(seconds: 8)).catchError((Object e) {
     _gInit = null;
     throw e;
   });
+
+  /// Tests may shorten the 10 s cap (the timeout test); always reset in tearDown.
+  @visibleForTesting
+  Duration signInTimeout = kSignInTimeout;
 
   /// Bumped by [signOut]/[deleteAccount]: a sign-in that finishes after them is ignored.
   int _gen = 0;
@@ -173,20 +182,38 @@ class FirebaseBridge extends ChangeNotifier {
   Future<String?> signIn() async {
     if (busy) return null;
     final gen = ++_gen;
+    final hadAccount = signedIn;
+    busy = true;
+    error = null;
+    _stage('Google से जुड़ रहे हैं…');
+    debugGoogleCalls.clear();
+    try {
+      return await _signInBody(gen, hadAccount).timeout(signInTimeout);
+    } on TimeoutException {
+      log('sign-in: timed out after ${signInTimeout.inSeconds}s');
+      await _abortSignIn(gen, hadAccount);
+      return error = kSignInFailed;
+    } finally {
+      busy = false;
+      stage = null;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> _signInBody(int gen, bool hadAccount) async {
     if (debugAuthenticate != null) {
-      busy = true;
-      error = null;
       try {
         final a = await debugAuthenticate!();
-        if (gen != _gen) return null; // logged out meanwhile
+        if (gen != _gen) return null; // logged out / timed out meanwhile
         await _setAccount(a);
+        if (gen != _gen) {
+          if (!hadAccount) await _setAccount(null);
+          return null;
+        }
         return null;
       } catch (e) {
-        return error = 'Google लॉगिन नहीं हो सका ($e)।';
-      } finally {
-        busy = false;
-        stage = null;
-        notifyListeners();
+        await _abortSignIn(gen, hadAccount);
+        return error = kSignInFailed;
       }
     }
     final fake = debugGoogleStep;
@@ -194,10 +221,6 @@ class FirebaseBridge extends ChangeNotifier {
       log('sign-in: firebase not ready (google-services.json missing from build?)');
       return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
     }
-    busy = true;
-    error = null;
-    _stage('Google से जुड़ रहे हैं…');
-    debugGoogleCalls.clear();
     Future<T> step<T>(String name, Future<T> Function() real) async {
       debugGoogleCalls.add(name);
       return fake != null ? (await fake(name)) as T : real();
@@ -217,7 +240,7 @@ class FirebaseBridge extends ChangeNotifier {
       });
       if (idToken == null || idToken.isEmpty) throw StateError('no-id-token');
       return step<AccountInfo>('credential', () async {
-        final cred = await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken)).timeout(const Duration(seconds: 30));
+        final cred = await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken)).timeout(const Duration(seconds: 8));
         final u = cred.user;
         if (u == null) throw StateError('no-firebase-user');
         return AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? '');
@@ -239,7 +262,10 @@ class FirebaseBridge extends ChangeNotifier {
         recordError(e, StackTrace.current);
         // "canceled" / "[16] Account reauth failed": a stale cached Google account. Clear it, retry once.
         final stale = e.code == GoogleSignInExceptionCode.canceled || first.contains('[16]') || first.toLowerCase().contains('reauth');
-        if (!stale) return error = 'Google लॉगिन नहीं हो सका ($first)। कृपया इंटरनेट जाँचें और दोबारा प्रयास करें।';
+        if (!stale) {
+          await _abortSignIn(gen, false);
+          return error = 'Google लॉगिन नहीं हो सका ($first)। कृपया इंटरनेट जाँचें और दोबारा प्रयास करें।';
+        }
         for (final n in ['signOut', 'disconnect']) {
           try {
             await step<void>(n, () async => n == 'signOut' ? GoogleSignIn.instance.signOut() : GoogleSignIn.instance.disconnect());
@@ -256,50 +282,84 @@ class FirebaseBridge extends ChangeNotifier {
           _stage('दूसरे तरीके से लॉगिन हो रहा है…');
           try {
             a = await step<AccountInfo>('provider', () async {
-              final cred = await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+              final cred = await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider()).timeout(const Duration(seconds: 8));
               final u = cred.user;
               if (u == null) throw StateError('no-firebase-user');
               return AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? '');
             });
           } on FirebaseAuthException catch (e3) {
+            await _abortSignIn(gen, false);
             return error = 'Google लॉगिन नहीं हो सका ($first → $second → provider: ${e3.code})। दोबारा प्रयास करें।';
           } catch (e3) {
+            await _abortSignIn(gen, false);
             return error = 'Google लॉगिन नहीं हो सका ($first → $second → provider: $e3)। दोबारा प्रयास करें।';
           }
         }
       }
       if (gen != _gen) {
-        // Logged out while the picker / token exchange was running: don't log back in.
+        // Logged out / timed out while the picker / token exchange was running: don't log back in.
         if (fake == null) unawaited(FirebaseAuth.instance.signOut().catchError((Object _) {}));
         return null;
       }
+      // Persist and notify so LoginGate can leave the sign-in page immediately.
+      // Nothing else is awaited here (presence, FCM, analytics already run in the background).
       await _setAccount(a);
+      if (gen != _gen) {
+        // Timed out or signed out in the gap after persist.
+        if (!hadAccount) await _setAccount(null);
+        if (fake == null) unawaited(FirebaseAuth.instance.signOut().catchError((Object _) {}));
+        return null;
+      }
       return null;
     } on FirebaseAuthException catch (e) {
       log('firebase auth sign-in failed: code=${e.code} msg=${e.message}');
       recordError(e, StackTrace.current);
+      await _abortSignIn(gen, false);
       return error = 'लॉगिन नहीं हो सका (${e.code})। कृपया दोबारा प्रयास करें।';
     } catch (e) {
+      if (e is TimeoutException) rethrow; // outer signIn() cap
       log('sign-in failed: $e');
       recordError(e, StackTrace.current);
+      await _abortSignIn(gen, false);
       return error = 'Google लॉगिन नहीं हो सका ($e)।';
-    } finally {
-      busy = false;
-      stage = null;
-      notifyListeners();
     }
   }
 
-  void _stage(String s) {
-    stage = s;
-    notifyListeners();
+  /// Drop a half-finished attempt so the login button can be used again.
+  Future<void> _abortSignIn(int gen, bool hadAccount) async {
+    if (gen == _gen) _gen++;
+    if (!hadAccount && signedIn) {
+      try {
+        await _setAccount(null);
+      } catch (_) {}
+    }
+    if (debugGoogleStep != null || debugAuthenticate != null) return;
+    Future<void> quietly(Future<void> Function() fn) async {
+      try {
+        await fn().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
+    if (ready) await quietly(() => FirebaseAuth.instance.signOut());
+    await quietly(() async {
+      await _gReady();
+      await GoogleSignIn.instance.signOut();
+    });
+    await quietly(() async {
+      await _gReady();
+      await GoogleSignIn.instance.disconnect();
+    });
   }
 
   /// Logout: Firebase and Google are both signed out (each step on its own, so one failure
   /// never skips the other). If Google's signOut fails, disconnect clears the cached account so
   /// the next "Sign in with Google" shows the account picker again (another account works too).
   /// The local account is cleared and the login gate shows again.
-  Future<void> signOut() async {
+  void _stage(String s) {
+    stage = s;
+    notifyListeners();
+  }
+
+    Future<void> signOut() async {
     _gen++; // an in-flight sign-in result is dropped
     await Presence.I.beforeSignOut();
     Future<bool> step(String name, Future<void> Function() real) async {

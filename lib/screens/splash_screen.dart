@@ -222,7 +222,7 @@ class _AnimatedSplashState extends State<AnimatedSplash> with TickerProviderStat
                         borderRadius: BorderRadius.circular(36),
                         boxShadow: [BoxShadow(color: GColors.saffron.withValues(alpha: 0.45 * glow), blurRadius: 48 * glow, spreadRadius: 6 * glow)],
                       ),
-                      child: Transform.scale(scale: 0.6 + 0.4 * pop, child: LogoIcon(size: 144, progress: beads)),
+                      child: Transform.scale(scale: 0.6 + 0.4 * pop, child: MalaShine(size: 144, shineKey: 'splash-logo-shine', child: LogoIcon(size: 144, progress: beads))),
                     ),
                     const SizedBox(height: 28),
                     Opacity(

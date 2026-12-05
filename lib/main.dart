@@ -17,6 +17,7 @@ import 'services/file_actions.dart';
 import 'services/analytics.dart';
 import 'services/presence.dart';
 import 'services/firebase_bridge.dart';
+import 'services/content_manifest.dart';
 import 'services/remote_config.dart';
 import 'services/shelves.dart';
 import 'services/events.dart';
@@ -63,7 +64,9 @@ void main() {
         log('init: structure: $e');
       }
       try {
+        ContentManifest.I.current; // cached manifest (bundled fallback if none)
         await RemoteConfig.I.load().timeout(const Duration(seconds: 2));
+        unawaited(ContentManifest.I.refresh());
       } catch (e) {
         log('init: remote config: $e');
       }
@@ -253,11 +256,9 @@ class _GranthAppState extends State<GranthApp> with WidgetsBindingObserver {
       home: widget.splash
           ? AnimatedSplash(
               ready: widget.ready,
-              // CP2: the 4 s intro clip after the native splash (tap to skip).
-              video: kSplashIntroVideo,
-              poster: kSplashIntroPoster,
-              duration: const Duration(milliseconds: 4000),
-              maxWait: const Duration(milliseconds: 4000), // never waits on the network past the clip
+              // Restored pre-video LogoIcon / bead animation. The intro clip is no longer played.
+              duration: const Duration(milliseconds: 1900),
+              maxWait: const Duration(milliseconds: 4000),
               hardLimit: const Duration(milliseconds: 6500),
               child: const LoginGate(child: HomeShell()),
             )

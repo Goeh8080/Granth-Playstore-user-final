@@ -276,6 +276,8 @@ class Analytics with WidgetsBindingObserver {
     Panel.ai => 'ai',
     Panel.legal => r.legalPage == 'contacts' ? 'contacts' : 'legal',
     Panel.page => r.legalPage ?? 'page',
+    Panel.bhakti => r.legalPage == 'books' ? 'bhakti-books' : 'bhakti',
+    Panel.granthPdfs => 'granth-pdfs',
   };
 
   /// Counts are clamped at 5000 (the server's limit); time maps hold milliseconds and are clamped

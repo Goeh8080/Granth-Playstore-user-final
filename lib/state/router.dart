@@ -7,7 +7,7 @@ import '../services/events.dart';
 import '../services/storage.dart';
 
 /// [Panel.page]: a full page named by [GRoute.legalPage] (`settings`, `account`, `support`).
-enum Panel { dashboard, topics, granths, pramans, gallery, ai, legal, page }
+enum Panel { dashboard, topics, granths, pramans, gallery, ai, legal, page, bhakti, granthPdfs }
 
 /// `ig()` — the parsed hash route of the web app (`#/pramans?topic=…`).
 @immutable
@@ -60,6 +60,9 @@ class GRoute {
       return GRoute(Panel.granths, religionId: r, groupId: g, subId: s);
     }
     if (path.startsWith('/pramans')) return GRoute(Panel.pramans, topicId: v('topic'), granthId: v('granth'), pramanId: v('id'));
+    if (path.startsWith('/bhakti/books')) return const GRoute(Panel.bhakti, legalPage: 'books');
+    if (path.startsWith('/bhakti')) return const GRoute(Panel.bhakti);
+    if (path.startsWith('/granth-pdfs')) return const GRoute(Panel.granthPdfs);
     return const GRoute(Panel.dashboard);
   }
 
@@ -160,6 +163,8 @@ class AppNav extends ChangeNotifier {
     } else if (r.panel == Panel.pramans && (r.topicId != null || r.granthId != null) && r.pramanId == null) {
       // A topic's or a granth's pramans: from its list.
       out.add(r.granthId != null ? '#/granths' : '#/topics');
+    } else if (r.panel == Panel.bhakti && r.legalPage == 'books') {
+      out.add('#/bhakti');
     }
     return out;
   }

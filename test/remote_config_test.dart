@@ -227,7 +227,7 @@ void main() {
       expect(await rc.refresh(), isFalse);
       expect(rc.version, 0);
       expect(rc.hidden, isEmpty);
-      expect(rc.contacts.map((c) => c.name), ['अमित दास', 'रामेश्वर दर', 'गौतम दास', 'अशोक दास']);
+      expect(rc.contacts.map((c) => c.name), ['अमित दास', 'रामेश्वर दर', 'गौतम दास']);
       expect(identical(Shelves.structure, Shelves.bundled), isTrue);
     });
 

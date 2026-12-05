@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/dash_cards.dart';
 import '../widgets/live_panel.dart';
 import '../widgets/panel.dart';
+import '../widgets/feedback_card.dart';
 
 /// `wh` — Dashboard.
 class DashboardPanel extends StatefulWidget {
@@ -53,6 +54,7 @@ class _DashboardPanelState extends State<DashboardPanel> with LivePanel {
       // t303: further down — auto sync / download state, then recent notifications.
       Entry(index: 6, dx: dx, child: const SyncDashCard()),
       Entry(index: 7, dx: dx, child: const NotificationsDashCard()),
+      Entry(index: 8, dx: dx, child: const FeedbackDashCard()),
       const SizedBox(height: 24),
     ]);
   }

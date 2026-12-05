@@ -115,11 +115,7 @@ class _CounterLogoPainter extends CustomPainter {
     final window = RRect.fromRectAndRadius(Rect.fromLTWH(s.width * 0.26, s.height * 0.18, s.width * 0.48, s.height * 0.34), Radius.circular(s.width * 0.08));
     c.drawRRect(window, Paint()..color = color.withValues(alpha: 0.22));
     c.drawRRect(window, p);
-    // count mark
-    c.drawLine(Offset(s.width * 0.40, s.height * 0.28), Offset(s.width * 0.40, s.height * 0.42), p);
-    c.drawLine(Offset(s.width * 0.52, s.height * 0.28), Offset(s.width * 0.52, s.height * 0.42), p);
-    c.drawLine(Offset(s.width * 0.64, s.height * 0.28), Offset(s.width * 0.64, s.height * 0.42), p);
-    // click button
+    // click button (no tally marks — the mast logo is a clean display + button)
     final r = s.shortestSide * 0.13;
     final o = Offset(s.width * 0.50, s.height * 0.68);
     c.drawCircle(o, r, Paint()..color = color.withValues(alpha: 0.35));
@@ -146,23 +142,29 @@ class CounterPage extends StatelessWidget {
         return Scaffold(
           key: const ValueKey('counter-page'),
           backgroundColor: dark ? const Color(0xFF0B0B0D) : const Color(0xFFFFF6EC),
-          body: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: dark
-                  ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF141416), Color(0xFF0B0B0D)])
-                  : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFBF6), Color(0xFFF8D7C0), Color(0xFFFFF3E8)]),
-            ),
-            child: SafeArea(
-              child: Column(children: [
-                _TopBar(dark: dark),
-                Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: _Frame(dark: dark))),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
-                  child: _CounterPill(dark: dark, onTap: () => _tick(dark)),
+          body: Column(children: [
+            const _CounterAppBar(),
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: dark
+                      ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF141416), Color(0xFF0B0B0D)])
+                      : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFBF6), Color(0xFFF8D7C0), Color(0xFFFFF3E8)]),
                 ),
-              ]),
+                child: SafeArea(
+                  top: false,
+                  child: Column(children: [
+                    _TopBar(dark: dark),
+                    Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: _Frame(dark: dark))),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
+                      child: _CounterPill(dark: dark, onTap: () => _tick(dark)),
+                    ),
+                  ]),
+                ),
+              ),
             ),
-          ),
+          ]),
         );
       },
     );
@@ -172,6 +174,50 @@ class CounterPage extends StatelessWidget {
     if (NaamCounter.I.soundOn) SystemSound.play(SystemSoundType.click);
     HapticFeedback.lightImpact();
     await NaamCounter.I.add();
+  }
+}
+
+
+class _CounterAppBar extends StatelessWidget {
+  const _CounterAppBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFE85A1F), Color(0xFFD32F2F), Color(0xFFB71C1C)],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(4, top, 12, 10),
+          child: SizedBox(
+            height: 48,
+            child: Row(children: [
+              IconButton(
+                key: const ValueKey('counter-back'),
+                tooltip: 'वापस',
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+              ),
+              const Expanded(
+                child: Text(
+                  'Counter',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700, decoration: TextDecoration.none, letterSpacing: 0.4),
+                ),
+              ),
+              const SizedBox(width: 48),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -301,8 +347,7 @@ class _Frame extends StatelessWidget {
         ),
       ]),
     );
-    if (dark) return panel;
-    return MalaShine(size: 400, borderRadius: BorderRadius.circular(6), shineKey: 'counter-frame-shine', child: panel);
+    return panel; // no shine on Counter logos or the frame
   }
 }
 
@@ -372,8 +417,12 @@ class _CfgImg extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Image.asset(asset, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true);
-    if (_inTest || url == null || url!.isEmpty) return fallback;
-    return Image.network(url!, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback);
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth.isFinite ? (c.maxWidth * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 3)).ceil().clamp(64, 1600) : null;
+      final h = c.maxHeight.isFinite ? (c.maxHeight * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 3)).ceil().clamp(64, 1600) : null;
+      final fallback = Image.asset(asset, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, cacheWidth: w, cacheHeight: h);
+      if (_inTest || url == null || url!.isEmpty) return fallback;
+      return Image.network(url!, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, cacheWidth: w, cacheHeight: h, errorBuilder: (_, _, _) => fallback);
+    });
   }
 }

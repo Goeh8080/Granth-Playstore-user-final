@@ -252,8 +252,8 @@ jobs:
         if: always()
         run: rm -f android/key.properties android/app/google-services.json "$RUNNER_TEMP/satlok.keystore" "$RUNNER_TEMP/dd.json"
 
-  # t430 (Goutam): desktop + iOS builds. Separate jobs, so they never block the Android
-  # release files above; continue-on-error while they are new. Both are UNSIGNED.
+  # t430 (Goutam): desktop Windows build (unsigned). Separate job, so it never blocks the
+  # Android release files above; continue-on-error. The iOS job was removed (Dec 5).
   windows:
     runs-on: windows-latest
     continue-on-error: true
@@ -284,46 +284,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: dist/Granth-Windows-${{ env.GRANTH_VERSION }}.zip
-          archive: false
-          if-no-files-found: error
-
-  ios:
-    runs-on: macos-latest
-    continue-on-error: true
-    if: github.event_name != 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.2
-          cache: true
-      - name: iOS platform folder (committed; created only if missing)
-        run: |
-          [ -d ios ] || flutter create --platforms=ios --org com.granth.app --project-name granthprabandhan .
-      - name: CocoaPods after pub get
-        run: |
-          flutter pub get
-          # Generated.xcconfig (from pub get) is required by the Podfile.
-          # youtube_player_darwin is SPM-only, so SPM stays on (Flutter default).
-          # Explicit pod install keeps Podfile.lock in sync with Pods/Manifest.lock
-          # (fixes "The sandbox is not in sync with the Podfile.lock").
-          cd ios
-          pod repo update
-          pod install --repo-update
-      - name: Build iOS (release, no codesign)
-        run: flutter build ios --release --no-codesign
-      - name: Package unsigned IPA
-        run: |
-          set -euo pipefail
-          v="$(sed -nE 's/^version:[[:space:]]*([0-9.]+).*/\1/p' pubspec.yaml)"
-          echo "GRANTH_VERSION=$v" >> "$GITHUB_ENV"
-          rm -rf Payload dist && mkdir -p Payload dist
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry "dist/Granth-iOS-$v-unsigned.ipa" Payload
-          ls -la dist
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/Granth-iOS-${{ env.GRANTH_VERSION }}-unsigned.ipa
           archive: false
           if-no-files-found: error

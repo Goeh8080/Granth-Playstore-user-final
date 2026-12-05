@@ -260,6 +260,8 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     Panel.gallery => const GalleryPanel(),
     Panel.ai => const AiPanel(),
     Panel.legal => LegalPanel(key: ValueKey('legal-${r.legalPage}'), page: r.legalPage),
+    Panel.bhakti => r.legalPage == 'books' ? const GurujiBooksPage(key: ValueKey('page-bhakti-books')) : const BhaktiBodhPage(key: ValueKey('page-bhakti')),
+    Panel.granthPdfs => const GranthPdfsPage(key: ValueKey('page-granth-pdfs')),
     Panel.page => switch (r.legalPage) {
       'account' => const AccountPage(key: ValueKey('page-account')),
       'today' => const TodayPage(key: ValueKey('page-today')),
@@ -542,8 +544,6 @@ class _Mast extends StatelessWidget {
                         child: Row(
                           children: [
                             Hero(tag: 'granth-logo', child: ListenableBuilder(listenable: ContentManifest.I, builder: (context, _) {
-                              final logo = compact ? const LogoIcon(size: 36) : const LogoIcon();
-                              if (!ContentManifest.I.logoShiny) return logo;
                               return compact ? const MalaShine(size: 36, child: LogoIcon(size: 36)) : const MalaShine(child: LogoIcon());
                             })),
                             SizedBox(width: compact ? 8 : 12),
@@ -908,11 +908,11 @@ class _NavMenu extends StatelessWidget {
             return;
           }
           if (it.$1 == 'flower-2') {
-            BhaktiBodhPage.open(context);
+            AppNav.I.go('#/bhakti');
             return;
           }
           if (it.$1 == 'file-text') {
-            GranthPdfsPage.open(context);
+            AppNav.I.go('#/granth-pdfs');
             return;
           }
           if (it.$1 == 'youtube') {

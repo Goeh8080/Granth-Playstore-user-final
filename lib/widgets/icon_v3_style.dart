@@ -435,7 +435,7 @@ class IconV3Box extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = CustomPaint(painter: painter, size: Size.square(size));
-    // Every logo shines when `logo_mode` is shiny (GranthIconStyle.shimmerEnabled).
+    // Every logo shines (GranthIconStyle.shimmerEnabled is always on; Counter is the exception).
     if (!shimmerAllowed(context)) {
       return SizedBox(width: size, height: size, child: base);
     }

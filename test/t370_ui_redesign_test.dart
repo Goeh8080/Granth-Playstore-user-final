@@ -87,13 +87,13 @@ void main() {
     });
   }
 
-  testWidgets('home tiles use the shared v3 premium icons (glossy 3D), shimmer off in the grid', (t) async {
+  testWidgets('home tiles use the shared v3 premium icons (glossy 3D), shimmer on in the grid', (t) async {
     expect(GranthIconStyle.premium, isTrue);
     UiPrefs.I.setCols(Store.kGranthCols, 3);
     await boot(t);
     final tiles = t.widgetList<ReligionSymbol>(find.byType(ReligionSymbol)).toList();
     expect(tiles.length, greaterThanOrEqualTo(8));
-    expect(tiles.every((s) => !s.shimmer), isTrue, reason: 'no shimmer in lists and grids');
+    expect(tiles.every((s) => s.shimmer), isTrue, reason: 'shine is on for every folder/religion logo');
     expect(find.byType(IconV3Box), findsWidgets);
     expect(t.takeException(), isNull);
     // close-up of the tiles (v3 shared painter) for review

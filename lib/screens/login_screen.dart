@@ -403,7 +403,7 @@ class TermsPage extends StatelessWidget {
     'ऐप की सामग्री केवल व्यक्तिगत, अध्ययन व धार्मिक उपयोग के लिए है; इसे बेचना या गलत रूप में प्रस्तुत करना मना है।',
     'Google से लॉगिन वैकल्पिक है; अपने खाते की सुरक्षा आपकी ज़िम्मेदारी है।',
     'AI के जवाब स्वचालित हैं और गलत हो सकते हैं; मूल ग्रंथ/प्रमाण से जाँच करें। AI से अवैध, अपमानजनक या हानिकारक प्रश्न न पूछें।',
-    'ऐप "जैसा है" दिया जाता है; सेवा कभी भी बदली या बंद की जा सकती है। दुरुपयोग पर पहुँच रोकी जा सकती है, और शर्तें बदलने पर ऐप दोबारा सहमति माँग सकता है।',
+    'ऐप «जैसा है, जैसा उपलब्ध है» के आधार पर दिया गया है। सेवा, सामग्री या सुविधाएँ बिना सूचना बदली या बंद की जा सकती हैं। दुरुपयोग होने पर पहुँच रोक दी जा सकती है, और शर्तें बदलने पर ऐप फिर से आपकी सहमति माँग सकता है।',
   ];
 
   @override
@@ -457,15 +457,15 @@ class TermsPage extends StatelessWidget {
                               style: GText.sans(size: 14.5, weight: FontWeight.w700, color: GColors.brown),
                             ),
                             const SizedBox(height: 10),
-                            for (final p in points)
+                            for (var i = 0; i < points.length; i++)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('•  ', style: GText.sans(size: 14, color: GColors.maroon)),
+                                    Text('${i + 1}.  ', style: GText.sans(size: 14, weight: FontWeight.w700, color: GColors.maroon)),
                                     Expanded(
-                                      child: Text(p, style: GText.sans(size: 14, color: GColors.text, height: 1.45)),
+                                      child: Text(points[i], style: GText.sans(size: 14, color: GColors.text, height: 1.45)),
                                     ),
                                   ],
                                 ),

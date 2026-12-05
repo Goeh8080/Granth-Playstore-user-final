@@ -67,7 +67,7 @@ void main() {
     expect(find.byKey(const ValueKey('aarti-play')), findsOneWidget);
     expect(find.byKey(const ValueKey('aarti-seek')), findsOneWidget);
     expect(find.text('मंगलाचरण'), findsWidgets);
-    expect(find.text('Playing from playlist'), findsOneWidget);
+    expect(find.text('Now Playing'), findsOneWidget);
     expect(find.text('संत रामपाल जी महाराज'), findsWidgets);
     expect(find.byKey(const ValueKey('aarti-back')), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('aarti-back')));

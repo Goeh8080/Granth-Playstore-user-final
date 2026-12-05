@@ -12,6 +12,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../state/ui_prefs.dart';
 import 'pop.dart';
 import '../theme/colors.dart';
+import 'icon_v3_style.dart';
 
 /// Lucide icons extracted from the original bundle (stroke icons, coloured at runtime).
 class GIcon extends StatelessWidget {
@@ -291,7 +292,7 @@ class IconBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (colors, fg) = toneColors(tone);
-    return Container(
+    final box = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -301,6 +302,8 @@ class IconBox extends StatelessWidget {
       ),
       child: GIcon(icon, size: iconSize, color: fg),
     );
+    if (!GranthIconStyle.shimmerEnabled) return box;
+    return MalaShine(size: size, borderRadius: BorderRadius.circular(radius), shineKey: 'iconbox-$icon-${tone.name}-$size', child: box);
   }
 }
 

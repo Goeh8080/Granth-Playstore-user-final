@@ -37,8 +37,13 @@ const List<Contact> kSeedContacts = [
   Contact(id: 'c1', name: 'अमित दास', order: 1),
   Contact(id: 'c2', name: 'रामेश्वर दर', order: 2),
   Contact(id: 'c3', name: 'गौतम दास', order: 3),
-  Contact(id: 'c4', name: 'अशोक दास', order: 4),
 ];
+
+/// Names that must never appear in the user-facing contacts list (credits / about).
+bool isHiddenCreditName(String name) {
+  final n = name.toLowerCase().replaceAll(' ', '');
+  return n.contains('ashok') || name.contains('अशोक');
+}
 const String kContactsTitle = 'विशेष जानकार';
 
 class Announcement {

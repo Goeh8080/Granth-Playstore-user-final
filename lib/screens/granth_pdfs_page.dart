@@ -1,25 +1,27 @@
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/admin_media.dart';
 import '../services/content_manifest.dart';
 import '../services/catalog_store.dart';
-import '../services/file_actions.dart';
+import '../services/device_profile.dart';
+import '../services/ebook_download.dart';
 import '../services/storage.dart';
+import '../state/router.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/ebook_reader.dart';
+import '../widgets/granth_image.dart' show displayDecodeWidth;
+import '../widgets/panel.dart';
 import 'bhakti_bodh.dart' show GurujiBook;
 
-/// Drawer entry under भक्ति बोध: a Granth-page style list of PDFs to open.
+/// Drawer entry under भक्ति बोध: a 3×3 grid of framed Granth PDF covers, shown inside HomeShell.
 class GranthPdfsPage extends StatefulWidget {
   const GranthPdfsPage({super.key});
 
-  static Future<void> open(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GranthPdfsPage()));
+  static void open([BuildContext? context]) => AppNav.I.go('#/granth-pdfs');
 
   @override
   State<GranthPdfsPage> createState() => _GranthPdfsPageState();
@@ -49,22 +51,15 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
     final f = File('${Store.I.root.path}/ebooks/granth-pdfs/$fileName');
     if (!f.existsSync()) {
       setState(() => _progress[g.id] = 0);
-      final part = File('${f.path}.part');
-      try {
-        f.parent.createSync(recursive: true);
-        await Dio().download(g.url, part.path, onReceiveProgress: (n, total) {
-          if (mounted && total > 0) setState(() => _progress[g.id] = n / total);
-        });
-        await part.rename(f.path);
-      } catch (_) {
-        try {
-          if (part.existsSync()) part.deleteSync();
-        } catch (_) {}
-        Toast.show('PDF डाउनलोड नहीं हो पाई — इंटरनेट देखें');
-        if (mounted) setState(() => _progress.remove(g.id));
+      final err = await downloadEbookPdf(url: g.url, dest: f, onProgress: (p) {
+        if (mounted) setState(() => _progress[g.id] = p);
+      });
+      if (!mounted) return;
+      setState(() => _progress.remove(g.id));
+      if (err != null) {
+        Toast.show(err);
         return;
       }
-      if (mounted) setState(() => _progress.remove(g.id));
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
@@ -72,7 +67,7 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
         key: ValueKey('ebook-reader-$fileName'),
         book: GurujiBook(g.title, fileName, remoteUrl: g.url, coverUrl: g.cover.isEmpty ? null : g.cover),
         pdfPath: f.path,
-        playOpen: true,
+        playOpen: !DeviceProfile.I.small,
       ),
     ));
   }
@@ -90,20 +85,16 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
     final items = q.isEmpty
         ? all
         : all.where((g) => '${g.title} ${g.author} ${g.description}'.toLowerCase().contains(q.toLowerCase())).toList();
-    return Scaffold(
-      backgroundColor: GColors.cream,
-      appBar: AppBar(
-        backgroundColor: GColors.maroon,
-        foregroundColor: GColors.goldLight,
-        titleSpacing: 0,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ग्रंथों की PDF', style: GText.display(size: 21, color: GColors.goldLight)),
-          Text('पवित्र ग्रंथ · PDF खोलें', style: GText.sans(size: 12, color: GColors.cream.withValues(alpha: 0.8))),
-        ]),
+    return SliverMainAxisGroup(slivers: [
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: PageHeader(tone: Tone.maroon, icon: 'book-open', title: 'ग्रंथों की PDF', subtitle: 'पवित्र ग्रंथ · PDF खोलें'),
+        ),
       ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
           child: TextField(
             key: const ValueKey('granth-pdfs-search'),
             onChanged: (v) => setState(() => _q = v),
@@ -118,75 +109,67 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
             ),
           ),
         ),
-        Expanded(
-          child: items.isEmpty
-              ? Center(child: Text(all.isEmpty ? 'कोई ग्रंथ PDF नहीं' : 'कोई परिणाम नहीं', style: GText.sans(size: 15, color: GColors.muted)))
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 14),
-                  itemBuilder: (context, i) => _PdfCard(
-                    key: ValueKey('granth-pdf-${items[i].id}'),
-                    item: items[i],
-                    index: i + 1,
-                    total: items.length,
-                    progress: _progress[items[i].id],
-                    onOpen: () => _open(items[i]),
-                  ),
-                ),
+      ),
+      if (items.isEmpty)
+        SliverToBoxAdapter(child: Center(child: Padding(padding: const EdgeInsets.only(top: 32), child: Text(all.isEmpty ? 'कोई ग्रंथ PDF नहीं' : 'कोई परिणाम नहीं', style: GText.sans(size: 15, color: GColors.muted)))))
+      else
+        SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: 0.52),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => _PdfTile(
+              key: ValueKey('granth-pdf-${items[i].id}'),
+              item: items[i],
+              progress: _progress[items[i].id],
+              onOpen: () => _open(items[i]),
+            ),
+            childCount: items.length,
+          ),
         ),
-      ]),
-    );
+    ]);
   }
 }
 
-class _PdfCard extends StatelessWidget {
-  const _PdfCard({super.key, required this.item, required this.index, required this.total, required this.onOpen, this.progress});
+class _PdfTile extends StatelessWidget {
+  const _PdfTile({super.key, required this.item, required this.onOpen, this.progress});
   final GranthPdfCfg item;
-  final int index, total;
   final VoidCallback onOpen;
   final double? progress;
 
   @override
   Widget build(BuildContext context) {
+    final cw = displayDecodeWidth(context, 140);
+    final cover = item.cover.isNotEmpty
+        ? Image.network(item.cover, fit: BoxFit.cover, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _coverFallback())
+        : _coverFallback();
     return GCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(item.title, style: GText.script(size: 20, color: GColors.maroon)),
-        if (item.author.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Padding(padding: EdgeInsets.only(top: 2), child: GIcon('pen-line', size: 14, color: GColors.saffronDark)),
-              const SizedBox(width: 6),
-              Flexible(child: Text(item.author, style: GText.sans(size: 13, weight: FontWeight.w700, color: GColors.saffronDark))),
-            ]),
-          ),
-        if (item.description.isNotEmpty)
-          Padding(padding: const EdgeInsets.only(top: 8), child: Text(item.description, style: GText.sans(size: 14, color: GColors.muted, height: 1.55))),
-        if (item.cover.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: ClipRRect(
+      onTap: onOpen,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(item.cover, height: 140, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+              border: Border.all(color: GColors.gold, width: 2),
+              boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.16), blurRadius: 6, offset: const Offset(0, 2))],
             ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(6), child: cover),
           ),
-        Container(
-          margin: const EdgeInsets.only(top: 12),
-          padding: const EdgeInsets.only(top: 12),
-          width: double.infinity,
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: GColors.creamDark))),
-          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Pill(label: '$index/$total', icon: 'library', minHeight: 42, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), fontSize: 15, weight: FontWeight.w700, iconSize: 16),
-            Pill(label: 'Share', icon: 'share-2', onTap: () => FileActions.shareText(item.title, item.url), minHeight: 42, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), fontSize: 15, weight: FontWeight.w700, iconSize: 16),
-            if (progress != null)
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: SizedBox(width: 88, child: LinearProgressIndicator(value: progress, color: GColors.maroon, backgroundColor: GColors.creamDark)))
-            else
-              Pill(label: 'PDF खोलें', tone: PillTone.maroon, onTap: onOpen, minHeight: 42, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), fontSize: 15, weight: FontWeight.w700, iconSize: 16),
-          ]),
         ),
+        const SizedBox(height: 6),
+        Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GText.sans(size: 12, weight: FontWeight.w800, color: GColors.maroon, height: 1.2)),
+        if (item.author.isNotEmpty)
+          Text(item.author, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GText.sans(size: 10, color: GColors.saffronDark)),
+        const SizedBox(height: 4),
+        if (progress != null)
+          LinearProgressIndicator(value: progress, color: GColors.maroon, backgroundColor: GColors.creamDark, minHeight: 4)
+        else
+          Pill(label: 'PDF खोलें', tone: PillTone.maroon, onTap: onOpen, minHeight: 32, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), fontSize: 11, weight: FontWeight.w700, iconSize: 12),
       ]),
     );
   }
+
+  Widget _coverFallback() => const ColoredBox(
+        color: Color(0xFFF5E6C8),
+        child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)),
+      );
 }

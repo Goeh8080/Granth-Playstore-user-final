@@ -23,7 +23,7 @@ const List<String> groupIconNames = [
 ];
 
 class GroupIcon extends StatelessWidget {
-  const GroupIcon(this.name, {super.key, this.size = 56, this.shimmer = false});
+  const GroupIcon(this.name, {super.key, this.size = 56, this.shimmer = true});
   final String name;
   final double size;
 

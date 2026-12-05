@@ -23,6 +23,8 @@ class Places {
     Panel.legal => 'legal-place:${r.legalPage ?? ''}',
     Panel.page => 'page-place:${r.legalPage ?? ''}',
     Panel.pramans when r.pramanId == null => 'praman-list:${r.granthId ?? ''}:${r.topicId ?? ''}',
+    Panel.bhakti => r.legalPage == 'books' ? 'bhakti-books-place' : 'bhakti-place',
+    Panel.granthPdfs => 'granth-pdfs-place',
     _ => null,
   };
 

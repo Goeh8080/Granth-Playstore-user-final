@@ -1,12 +1,14 @@
 /// Dec 5 content manifest — `GET {ADMIN_BASE}/content/manifest.json`
 ///
 /// Primary source for admin-editable lists (aarti, bhakti bodh books, counter
-/// images, granth PDFs, logo mode/pack). `/config.json` is only a legacy fallback
+/// images, granth PDFs, logo pack). `/config.json` is only a legacy fallback
 /// when a section is missing. Empty / missing = bundled content. The endpoint is
 /// not deployed yet, so the fallback must always work.
 ///
-/// Contract: schema 1, ETag / 304, Cache-Control max-age 300. Logo `mode` is an
-/// app-side shine effect only. Pack `gold_rim` uses `pack_icons` URLs, then the
+/// Contract: schema 1, ETag / 304, Cache-Control max-age 300.
+/// `sections.logo.pack` is `default` (current logos) or `gold_rim` (new pack);
+/// missing → `default`. `sections.logo.mode` is ignored. Shine is always on,
+/// except on the Counter page. Pack `gold_rim` uses `pack_icons` URLs, then the
 /// existing media manifest, then the bundled vector (with a drawn gold rim).
 library;
 
@@ -162,7 +164,7 @@ class ParsedContent {
 
   static const empty = ParsedContent();
 
-  bool get logoShiny => logoMode != 'normal';
+  bool get logoShiny => true; // shine is always on; logo.mode is ignored
   bool get logoGoldRim => logoPack == 'gold_rim';
 }
 
@@ -240,14 +242,14 @@ ParsedContent? parseContentManifest(Object? raw) {
   final themeRaw = _map(counter?['settings'])?['theme_mode'] ?? _map(counter?['settings'])?['theme'];
   final counterTheme = parseCounterTheme(themeRaw);
 
-  var logoMode = 'shiny';
+  const logoMode = 'shiny';
   var logoPack = 'default';
   final packIcons = <String, LogoPackIcon>{};
   var hasLogo = logo != null;
   if (logo != null) {
     final s = _map(logo['settings']) ?? const {};
-    logoMode = parseLogoMode(s['mode']) ?? 'normal'; // live section present: contract default is normal
-    logoPack = parseLogoPack(s['pack']) ?? 'default';
+    // sections.logo.pack (confirmed); settings.pack is a tolerant fallback. mode is ignored.
+    logoPack = parseLogoPack(logo['pack'] ?? s['pack']) ?? 'default';
     final icons = logo['pack_icons'];
     if (icons is List) {
       for (final e in icons) {
@@ -442,15 +444,15 @@ class ContentManifest extends ChangeNotifier {
     if (!_loaded) _loadSaved();
     var m = _m;
     var changed = false;
-    if (!m.hasLogo && (logoMode != null || logoPack != null)) {
+    if (!m.hasLogo && logoPack != null) {
       m = ParsedContent(
         schema: m.schema, revision: m.revision,
         bhaktiItems: m.bhaktiItems, books: m.books, playerImage: m.playerImage,
         aartiItems: m.aartiItems, counterItems: m.counterItems, counterTheme: m.counterTheme,
         granthPdfs: m.granthPdfs, packIcons: m.packIcons, custom: m.custom,
         hasAarti: m.hasAarti, hasCounter: m.hasCounter, hasBhakti: m.hasBhakti, hasPdfs: m.hasPdfs,
-        logoMode: logoMode ?? m.logoMode,
-        logoPack: logoPack ?? m.logoPack,
+        logoMode: 'shiny',
+        logoPack: logoPack,
         hasLogo: false,
         terms: m.terms, hasTerms: m.hasTerms, aiSuggestionItems: m.aiSuggestionItems, aiShowCount: m.aiShowCount, hasAiSuggestions: m.hasAiSuggestions,
       );
@@ -549,7 +551,7 @@ class ContentManifest extends ChangeNotifier {
   }
 
   void _applyLogoStyle() {
-    GranthIconStyle.shimmerEnabled = _m.logoShiny;
+    GranthIconStyle.shimmerEnabled = true;
     GranthIconStyle.pack = _m.logoPack;
     GranthIconStyle.shimmerPeriod = const Duration(milliseconds: 2500);
     IconV3Cache.clear();

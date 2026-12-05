@@ -115,12 +115,13 @@ void main() {
     expect(p.books.single.cover, 'https://example.com/gyan.jpg');
     expect(p.granthPdfs.single.title, 'कबीर सागर');
     expect(p.playerImage, isNull);
-    expect(p.logoMode, 'normal');
     expect(p.logoPack, 'gold_rim');
+    expect(p.logoShiny, isTrue); // logo.mode is ignored; shine is always on
     expect(p.counterTheme, 'dark');
     expect(p.counterItems.first.image!.url, 'https://example.com/hero.png');
     ContentManifest.I.debugSet(p);
-    expect(ContentManifest.I.logoShiny, isFalse);
+    expect(ContentManifest.I.logoShiny, isTrue);
+    expect(GranthIconStyle.shimmerEnabled, isTrue);
     expect(GranthIconStyle.pack, 'gold_rim');
     expect(ContentManifest.I.playerImageUrl, isNull);
     expect(configuredAartis().any((a) => a.id == 'bb1' && a.streamUrl == 'https://example.com/content/file/bhakti_bodh/f1.mp3'), isTrue);
@@ -129,13 +130,30 @@ void main() {
   test('legacy config.json logo/counter keys fill only when the manifest section is missing', () {
     ContentManifest.I.debugReset();
     ContentManifest.I.applyLegacy(logoMode: 'normal', logoPack: 'gold_rim', counter: const CounterCfg(theme: 'light'));
-    expect(ContentManifest.I.current.logoMode, 'normal');
+    expect(ContentManifest.I.current.logoPack, 'gold_rim');
+    expect(ContentManifest.I.logoShiny, isTrue);
     expect(ContentManifest.I.counterTheme, 'light');
-    // A live logo section wins over legacy keys.
-    ContentManifest.I.debugSet(const ParsedContent(hasLogo: true, logoMode: 'shiny', logoPack: 'default', hasCounter: true, counterTheme: 'dark'));
+    // A live logo section wins over legacy keys (pack only; mode is ignored).
+    ContentManifest.I.debugSet(const ParsedContent(hasLogo: true, logoPack: 'default', hasCounter: true, counterTheme: 'dark'));
     ContentManifest.I.applyLegacy(logoMode: 'normal', logoPack: 'gold_rim', counter: const CounterCfg(theme: 'light'));
-    expect(ContentManifest.I.current.logoMode, 'shiny');
+    expect(ContentManifest.I.current.logoPack, 'default');
+    expect(ContentManifest.I.logoShiny, isTrue);
     expect(ContentManifest.I.counterTheme, 'dark');
+  });
+
+  test('sections.logo.pack at the section root; mode is ignored; missing pack is default', () {
+    final gold = parseContentManifest({
+      'schema': 1,
+      'sections': {
+        'logo': {'pack': 'gold_rim', 'settings': {'mode': 'normal'}},
+      },
+    })!;
+    expect(gold.logoPack, 'gold_rim');
+    expect(gold.logoShiny, isTrue);
+    final missing = parseContentManifest({'schema': 1, 'sections': {'logo': {}}})!;
+    expect(missing.hasLogo, isTrue);
+    expect(missing.logoPack, 'default');
+    expect(missing.logoShiny, isTrue);
   });
 
   test('bundled app share URL is the closed-testing link', () {

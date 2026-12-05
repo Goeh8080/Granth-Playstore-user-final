@@ -150,7 +150,7 @@ void main() {
     await openApp(t);
     AppNav.I.go('#/legal?p=contacts');
     await settle(t);
-    for (final n in ['अमित दास', 'रामेश्वर दर', 'गौतम दास', 'अशोक दास']) {
+    for (final n in ['अमित दास', 'रामेश्वर दर', 'गौतम दास']) {
       expect(find.text(n), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('contact-phone-c1')), findsNothing, reason: 'no number was invented');

@@ -280,7 +280,7 @@ class ContactsView extends StatelessWidget {
       listenable: Listenable.merge([RemoteConfig.I, ContentManifest.I]),
       builder: (context, _) {
         final rc = RemoteConfig.I;
-        final list = rc.contacts;
+        final list = [for (final c in rc.contacts) if (!isHiddenCreditName(c.name)) c];
         return SliverMainAxisGroup(slivers: [
           SliverToBoxAdapter(
             child: Entry(

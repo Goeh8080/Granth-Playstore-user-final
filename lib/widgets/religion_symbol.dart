@@ -20,7 +20,7 @@ const List<String> religionSymbolNames = ['om', 'crescent', 'khanda', 'cross', '
 
 /// A rounded gradient tile with the symbol large inside it.
 class ReligionSymbol extends StatelessWidget {
-  const ReligionSymbol(this.name, {super.key, this.tone = Tone.maroon, this.size = 72, this.shimmer = false});
+  const ReligionSymbol(this.name, {super.key, this.tone = Tone.maroon, this.size = 72, this.shimmer = true});
   final String name;
   final Tone tone;
   final double size;

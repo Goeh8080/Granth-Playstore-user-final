@@ -10,14 +10,14 @@ String? parseHttpsUrl(Object? v, {int max = 500}) {
   return s;
 }
 
-/// `logo.mode` / legacy `ui.logo_mode`: `normal` | `shiny`. Null if the key is absent.
+/// Legacy `logo.mode` / `ui.logo_mode`. Ignored by the app (shine is always on).
 String? parseLogoMode(Object? v) => v == 'normal' || v == 'shiny' ? v as String : null;
 
-/// `logo.pack` / legacy `ui.logo_pack`: `default` | `gold_rim`.
-/// Legacy aliases: `classic` → default, `glossy` → gold_rim.
+/// `sections.logo.pack` / legacy `ui.logo_pack`: `default` | `gold_rim`. Missing → `default`.
+/// Legacy aliases: `classic` → default, `glossy` → gold_rim, `new` → gold_rim, `normal` → default.
 String? parseLogoPack(Object? v) {
-  if (v == 'gold_rim' || v == 'glossy') return 'gold_rim';
-  if (v == 'default' || v == 'classic') return 'default';
+  if (v == 'gold_rim' || v == 'glossy' || v == 'new') return 'gold_rim';
+  if (v == 'default' || v == 'classic' || v == 'normal') return 'default';
   return null;
 }
 
@@ -60,13 +60,21 @@ const kBundledCounterHero = 'assets/brand/counter/hero.png';
 const kBundledCounterCorner = 'assets/brand/counter/corner.png';
 
 const kBundledCounterDeities = [
-  CounterDeityCfg(id: 'vishnu', asset: 'assets/brand/counter/deity_vishnu.png', frame: 'lotus'),
+  CounterDeityCfg(id: 'brahma_savitri', asset: 'assets/brand/counter/deity_brahma_savitri.png', frame: 'lotus'),
   CounterDeityCfg(id: 'ganesha', asset: 'assets/brand/counter/deity_ganesha.png', frame: 'lotus'),
-  CounterDeityCfg(id: 'radha_krishna', asset: 'assets/brand/counter/deity_radha_krishna.png', frame: 'lotus'),
+  CounterDeityCfg(id: 'vishnu_lakshmi', asset: 'assets/brand/counter/deity_vishnu_lakshmi.png', frame: 'lotus'),
   CounterDeityCfg(id: 'durga', asset: 'assets/brand/counter/deity_durga.png', frame: 'lotus'),
-  CounterDeityCfg(id: 'shiva', asset: 'assets/brand/counter/deity_shiva.png', frame: 'lotus'),
+  CounterDeityCfg(id: 'shiva_parvati', asset: 'assets/brand/counter/deity_shiva_parvati.png', frame: 'lotus'),
   CounterDeityCfg(id: 'kabir', asset: 'assets/brand/counter/deity_kabir.png', frame: 'sun'),
 ];
+
+/// Older manifests used shorter ids; map them so a missing remote image still has a bundled cut-out.
+const kCounterDeityAliases = {
+  'vishnu': 'vishnu_lakshmi',
+  'radha_krishna': 'vishnu_lakshmi',
+  'shiva': 'shiva_parvati',
+  'brahma': 'brahma_savitri',
+};
 
 final _idRe = RegExp(r'^[A-Za-z0-9_-]{1,40}$');
 
@@ -82,8 +90,9 @@ CounterCfg parseCounter(Map<String, dynamic>? j) {
     for (final e in raw) {
       if (e is! Map) continue;
       final m = Map<String, dynamic>.from(e.map((k, v) => MapEntry('$k', v)));
-      final id = (m['id'] is String) ? (m['id'] as String).trim() : '';
-      if (!_idRe.hasMatch(id)) continue;
+      final rawId = (m['id'] is String) ? (m['id'] as String).trim() : '';
+      if (!_idRe.hasMatch(rawId)) continue;
+      final id = kCounterDeityAliases[rawId] ?? rawId;
       final known = kBundledCounterDeities.where((d) => d.id == id);
       final fallbackAsset = known.isEmpty ? kBundledCounterDeities.first.asset : known.first.asset;
       final frame = m['frame'] == 'sun' ? 'sun' : 'lotus';

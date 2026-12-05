@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import '../services/file_actions.dart';
 import '../services/content_manifest.dart';
 import '../services/media_manifest.dart';
 
@@ -108,17 +105,15 @@ Future<void> playAarti(BuildContext context, Aarti a) async {
   ));
 }
 
-// SRJM theme tokens used by AudioPlayer / MiniPlayer / ProgressBar.
+// SRJM 2.0.6 Play Store audio-player card (light list + circular art + blue play).
 const _white = Color(0xFFFFFFFF);
-const _primary = Color(0xFFE8821A);
-const _overlay = Color(0xA3100C0C); // rgba(16, 12, 12, 0.64)
-const _backBtn = Color(0x60FFFFFF);
-const _maxTrack = Color(0x70FFFFFF);
+const _primary = Color(0xFF1E5BB8); // Play-listing player accent
+const _maxTrack = Color(0x331E1E1E);
 const _bgLight = Color(0xFFFFFFFF);
-const _bg = Color(0xFFF0EDE8);
-const _text = Color(0xFF1F1E1D);
-const _subtitle = Color(0xFF6B645C);
-const _miniBorder = Color(0xFFFAFAFA);
+const _bg = Color(0xFFF7F8FA);
+const _text = Color(0xFF1A1A1A);
+const _subtitle = Color(0xFF7A7A7A);
+const _miniBorder = Color(0xFFE8E8E8);
 
 bool get _inTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -356,133 +351,89 @@ class _AartiPlayerPageState extends State<AartiPlayerPage> {
   Widget build(BuildContext context) {
     final p = AartiPlayback.I;
     final a = p.current ?? widget.aarti;
-    final w = MediaQuery.sizeOf(context).width;
-    final art = w * 0.7;
+    final list = configuredAartis();
     return Scaffold(
-      backgroundColor: const Color(0xFF100C0C),
-      body: Stack(fit: StackFit.expand, children: [
-        // ImageBackground + blur 25, then rgba(16,12,12,0.64) fill (SRJM AudioPlayer).
-        Positioned.fill(
-          child: aartiArtImage(fit: BoxFit.cover, key: const ValueKey('aarti-art-bg')),
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: _primary,
+        foregroundColor: _white,
+        elevation: 0,
+        leading: IconButton(
+          key: const ValueKey('aarti-back'),
+          tooltip: 'वापस',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back, color: _white),
         ),
-        Positioned.fill(
-          child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 25, sigmaY: 25), child: const ColoredBox(color: _overlay)),
-        ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
-            child: Stack(children: [
-              Column(children: [
-                const SizedBox(
-                  height: 50,
-                  width: double.infinity,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('Playing from playlist', style: TextStyle(color: _white, fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 2, decoration: TextDecoration.none)),
-                    SizedBox(height: 2),
-                    Text('आरती', style: TextStyle(color: _white, fontSize: 20, fontWeight: FontWeight.bold)),
-                  ]),
-                ),
-                Expanded(
-                  child: LayoutBuilder(builder: (context, c) {
-                    final side = art < c.maxHeight - 150 ? art : (c.maxHeight - 150).clamp(120.0, art);
-                    return Column(children: [
-                      const SizedBox(height: 8),
-                      Center(
-                        child: Container(
-                          key: const ValueKey('aarti-art'),
-                          width: side,
-                          height: side,
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: _white, width: 1)),
-                          clipBehavior: Clip.antiAlias,
-                          child: aartiArtImage(fit: BoxFit.contain),
-                        ),
-                      ),
-                      SizedBox(
-                        width: art,
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(children: [
-                            Text(a?.title ?? '', key: const ValueKey('aarti-title'), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _white, fontSize: 16, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 4),
-                            const Text(kGurujiName, textAlign: TextAlign.center, maxLines: 1, style: TextStyle(color: _white, fontSize: 12)),
-                          ]),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          _iconBtn(Icons.shuffle, 24, p.shuffle ? _primary : _white, p.toggleShuffle),
-                          const SizedBox(width: 40),
-                          _downloadBtn(p),
-                          const SizedBox(width: 40),
-                          _iconBtn(p.liked ? Icons.favorite : Icons.favorite_border, 30, p.liked ? const Color(0xFFE53935) : _white, p.toggleLiked),
-                          const SizedBox(width: 40),
-                          _iconBtn(Icons.share, 24, _white, () {
-                            final a2 = p.current;
-                            if (a2 != null) FileActions.shareText(a2.title, a2.youtubeUrl ?? a2.streamUrl);
-                          }),
-                          const SizedBox(width: 40),
-                          _iconBtn(p.repeat ? Icons.repeat_one : Icons.repeat, 35, p.repeat ? _primary : _white, () => p.setRepeat(!p.repeat)),
-                        ]),
-                      ),
-                    ]);
-                  }),
-                ),
-                _ProgressBar(player: p),
-                const SizedBox(height: 24),
-                _PlayerControl(player: p),
-                const SizedBox(height: 36),
-              ]),
-              Positioned(
-                top: 10,
-                left: 5,
-                child: Material(
-                  color: _backBtn,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    key: const ValueKey('aarti-back'),
-                    onTap: () => Navigator.of(context).maybePop(),
-                    borderRadius: BorderRadius.circular(10),
-                    child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.chevron_left, size: 28, color: _white)),
-                  ),
-                ),
+        title: Text(a?.title ?? 'आरती', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _white, fontWeight: FontWeight.w600)),
+      ),
+      body: Column(children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+          decoration: BoxDecoration(
+            color: _white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 2))],
+          ),
+          child: Column(children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Icon(p.downloaded ? Icons.download_done : Icons.download_outlined, color: _subtitle, size: 22),
+            ),
+            Container(
+              key: const ValueKey('aarti-art'),
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0x11000000)),
+                boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 2))],
               ),
-            ]),
+              clipBehavior: Clip.antiAlias,
+              child: aartiArtImage(fit: BoxFit.cover),
+            ),
+            const SizedBox(height: 10),
+            const Text('Now Playing', style: TextStyle(color: _subtitle, fontSize: 11, fontWeight: FontWeight.w500, decoration: TextDecoration.none)),
+            const SizedBox(height: 4),
+            Text(a?.title ?? '', key: const ValueKey('aarti-title'), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _text, fontSize: 16, fontWeight: FontWeight.w700, decoration: TextDecoration.none)),
+            const SizedBox(height: 2),
+            const Text(kGurujiName, textAlign: TextAlign.center, maxLines: 1, style: TextStyle(color: _subtitle, fontSize: 12, decoration: TextDecoration.none)),
+            const SizedBox(height: 8),
+            _ProgressBar(player: p),
+            const SizedBox(height: 4),
+            _PlayerControl(player: p),
+            if (p.error != null) ...[
+              const SizedBox(height: 8),
+              Text(p.error!, key: const ValueKey('aarti-error'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC62828), fontSize: 13)),
+              TextButton(key: const ValueKey('aarti-retry'), onPressed: _inTest || p.current == null ? null : () => p.load(p.current!, overrideUrl: p.overrideUrl), child: const Text('फिर कोशिश करें')),
+            ],
+          ]),
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFE6E6E6)),
+            itemBuilder: (context, i) {
+              final item = list[i];
+              final on = p.current?.id == item.id;
+              return ListTile(
+                key: ValueKey('aarti-track-${item.id}'),
+                onTap: () => p.load(item, overrideUrl: aartiVideo(item.id)?.url),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: _text, fontSize: 15, fontWeight: FontWeight.w700)),
+                subtitle: const Text(kGurujiName, maxLines: 1, style: TextStyle(color: _subtitle, fontSize: 12)),
+                trailing: on ? const Icon(Icons.play_arrow, color: _primary, size: 22) : null,
+              );
+            },
           ),
         ),
-        if (p.error != null)
-          Positioned(
-            left: 24, right: 24, bottom: 160,
-            child: Column(children: [
-              Text(p.error!, key: const ValueKey('aarti-error'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFCDD2), fontSize: 14)),
-              TextButton(key: const ValueKey('aarti-retry'), onPressed: _inTest || p.current == null ? null : () => p.load(p.current!, overrideUrl: p.overrideUrl), child: const Text('फिर कोशिश करें', style: TextStyle(color: _white, fontWeight: FontWeight.w700))),
-            ]),
-          ),
-        if (p.buffering)
-          const Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.6, color: _white))),
       ]),
     );
   }
-
-  Widget _iconBtn(IconData i, double size, Color c, VoidCallback onTap) => InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Padding(padding: const EdgeInsets.all(4), child: Icon(i, size: size, color: c)),
-      );
-
-  Widget _downloadBtn(AartiPlayback p) {
-    if (p.downloaded) {
-      return Container(
-        width: 24, height: 24,
-        decoration: const BoxDecoration(color: Color(0xFF2E7D32), shape: BoxShape.circle),
-        child: const Icon(Icons.check, color: _white, size: 17),
-      );
-    }
-    return const Icon(Icons.download, color: _white, size: 24);
-  }
 }
 
-/// SRJM ProgressBar: awesome-slider look, white fill, #FFFFFF70 rest, primary bubble, time and remaining "-m:ss".
+/// SRJM ProgressBar (Play listing): times on both ends, thin track, blue thumb.
 class _ProgressBar extends StatelessWidget {
   const _ProgressBar({required this.player});
   final AartiPlayback player;
@@ -491,15 +442,14 @@ class _ProgressBar extends StatelessWidget {
     final dur = player.dur;
     final pos = player.pos;
     final t = dur > Duration.zero ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0) : 0.0;
-    final remain = dur > Duration.zero ? dur - pos : Duration.zero;
     return Column(children: [
       SliderTheme(
         data: SliderTheme.of(context).copyWith(
-          activeTrackColor: _white,
+          activeTrackColor: _primary,
           inactiveTrackColor: _maxTrack,
-          thumbColor: _white,
-          overlayColor: _primary.withValues(alpha: 0.2),
-          trackHeight: 4,
+          thumbColor: _primary,
+          overlayColor: _primary.withValues(alpha: 0.16),
+          trackHeight: 3,
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
           overlayShape: SliderComponentShape.noOverlay,
         ),
@@ -517,15 +467,15 @@ class _ProgressBar extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(formatSeconds(pos.inMilliseconds / 1000), key: const ValueKey('aarti-time'), style: const TextStyle(color: _white, fontSize: 12)),
-          Text('-${formatSeconds(remain.inMilliseconds / 1000)}', key: const ValueKey('aarti-duration'), style: const TextStyle(color: _white, fontSize: 12)),
+          Text(formatSeconds(pos.inMilliseconds / 1000), key: const ValueKey('aarti-time'), style: const TextStyle(color: _subtitle, fontSize: 12)),
+          Text(formatSeconds(dur.inMilliseconds / 1000), key: const ValueKey('aarti-duration'), style: const TextStyle(color: _subtitle, fontSize: 12)),
         ]),
       ),
     ]);
   }
 }
 
-/// SRJM PlayerControl: Rewind 30, Previous 38, PlayPause 60, Next 38, Forward 30, gap 20.
+/// SRJM PlayerControl from the Play listing: previous, large blue play, next.
 class _PlayerControl extends StatelessWidget {
   const _PlayerControl({required this.player});
   final AartiPlayback player;
@@ -533,24 +483,21 @@ class _PlayerControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final playing = player.playing;
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      IconButton(tooltip: 'Rewind', onPressed: () => player.skipSeconds(-10), icon: const Icon(Icons.replay_10, color: _white, size: 30)),
-      const SizedBox(width: 20),
-      IconButton(tooltip: 'Previous', onPressed: () => player.skip(-1), icon: const Icon(Icons.skip_previous, color: _white, size: 38)),
-      const SizedBox(width: 20),
+      IconButton(tooltip: 'Previous', onPressed: () => player.skip(-1), icon: const Icon(Icons.skip_previous_rounded, color: _text, size: 36)),
+      const SizedBox(width: 16),
       Material(
-        color: _white,
+        color: _primary,
         shape: const CircleBorder(),
+        elevation: 2,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: const ValueKey('aarti-play'),
           onTap: !player.ready || _inTest ? null : player.toggle,
-          child: SizedBox(width: 60, height: 60, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF100C0C), size: 40)),
+          child: SizedBox(width: 58, height: 58, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: _white, size: 36)),
         ),
       ),
-      const SizedBox(width: 20),
-      IconButton(tooltip: 'Next', onPressed: () => player.skip(1), icon: const Icon(Icons.skip_next, color: _white, size: 38)),
-      const SizedBox(width: 20),
-      IconButton(tooltip: 'Forward', onPressed: () => player.skipSeconds(10), icon: const Icon(Icons.forward_10, color: _white, size: 30)),
+      const SizedBox(width: 16),
+      IconButton(tooltip: 'Next', onPressed: () => player.skip(1), icon: const Icon(Icons.skip_next_rounded, color: _text, size: 36)),
     ]);
   }
 }

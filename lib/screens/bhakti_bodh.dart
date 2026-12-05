@@ -1,15 +1,19 @@
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/device_profile.dart';
+import '../services/ebook_download.dart';
 import '../services/file_actions.dart';
 import '../services/storage.dart';
+import '../state/router.dart';
 import '../state/toast.dart';
 import '../services/content_manifest.dart';
 import '../theme/colors.dart';
 import '../widgets/aarti_player.dart';
 import '../widgets/ebook_reader.dart';
+import '../widgets/granth_image.dart' show displayDecodeWidth;
+import '../widgets/panel.dart';
 export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
 export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, AartiMiniPlayer, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
@@ -21,47 +25,29 @@ import '../widgets/common.dart';
 class BhaktiBodhPage extends StatelessWidget {
   const BhaktiBodhPage({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BhaktiBodhPage()));
+  static void open([BuildContext? context]) => AppNav.I.go('#/bhakti');
 
   @override
-  Widget build(BuildContext context) => _Shell(
-        title: 'भक्ति बोध',
-        subtitle: 'आरती और गुरुजी की पुस्तकें',
-        child: LayoutBuilder(
-          builder: (context, c) => Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => SliverMainAxisGroup(slivers: [
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: PageHeader(tone: Tone.saffron, icon: 'flower-2', title: 'भक्ति बोध', subtitle: 'आरती और गुरुजी की पुस्तकें'),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: LayoutBuilder(
+            builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPage())))),
               const SizedBox(width: 14),
-              Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${configuredBooks().length} पुस्तकें', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GurujiBooksPage())))),
+              Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${configuredBooks().length} पुस्तकें', onTap: () => AppNav.I.go('#/bhakti/books'))),
             ]),
           ),
         ),
-      );
+      ]);
 }
 
 /// Our page frame: maroon bar with back, cream page.
-class _Shell extends StatelessWidget {
-  const _Shell({required this.title, required this.subtitle, required this.child});
-  final String title;
-  final String subtitle;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: GColors.cream,
-        appBar: AppBar(
-          backgroundColor: GColors.maroon,
-          foregroundColor: GColors.goldLight,
-          titleSpacing: 0,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: GText.display(size: 21, color: GColors.goldLight)),
-            Text(subtitle, style: GText.sans(size: 12, color: GColors.cream.withValues(alpha: 0.8))),
-          ]),
-        ),
-        body: SafeArea(top: false, child: child),
-      );
-}
-
 class _SquareCard extends StatelessWidget {
   const _SquareCard({super.key, required this.icon, required this.title, required this.hint, required this.onTap});
   final String icon;
@@ -89,33 +75,39 @@ class _SquareCard extends StatelessWidget {
 
 class AartiPage extends StatelessWidget {
   const AartiPage({super.key});
+  static const _blue = Color(0xFF1E5BB8);
   @override
-  Widget build(BuildContext context) => _Shell(
-        title: 'आरती',
-        subtitle: 'मंगलाचरण और दिन में 3 बार · छूकर सुनें',
-        child: Column(children: [
-          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
-          for (final a in configuredAartis()) ...[
-            GCard(
-              key: ValueKey('aarti-${a.id}'),
-              onTap: () => playAarti(context, a),
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                const IconBox(tone: Tone.saffron, icon: 'play', size: 48, radius: 14, iconSize: 22),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(a.title, style: GText.sans(size: 15.5, weight: FontWeight.w800, color: GColors.maroon)),
-                    const SizedBox(height: 3),
-                    Text(a.time, style: GText.sans(size: 12.5, color: GColors.muted)),
-                  ]),
-                ),
-                const GIcon('chevron-right', size: 18, color: GColors.brown),
-              ]),
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFFF7F8FA),
+        appBar: AppBar(
+          backgroundColor: _blue,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          title: const Text('आरती', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        ),
+        body: Column(children: [
+          Expanded(
+            child: ListenableBuilder(
+              listenable: AartiPlayback.I,
+              builder: (context, _) => ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: configuredAartis().length,
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: 16, endIndent: 16, color: Color(0xFFE6E6E6)),
+              itemBuilder: (context, i) {
+                final a = configuredAartis()[i];
+                final on = AartiPlayback.I.current?.id == a.id;
+                return ListTile(
+                  key: ValueKey('aarti-${a.id}'),
+                  onTap: () => playAarti(context, a),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF1A1A1A), fontSize: 15, fontWeight: FontWeight.w700)),
+                  subtitle: const Text(kGurujiName, maxLines: 1, style: TextStyle(color: Color(0xFF7A7A7A), fontSize: 12)),
+                  trailing: on ? const Icon(Icons.play_arrow, color: _blue, size: 22) : null,
+                );
+              },
             ),
-            const SizedBox(height: 12),
-          ],
-          ])),
+            ),
+          ),
           const AartiMiniPlayer(),
         ]),
       );
@@ -128,6 +120,11 @@ class GurujiBook {
   final String? remoteUrl;
   final String? coverUrl;
   String get url => remoteUrl ?? 'https://www.jagatgururampalji.org/$file';
+  /// Hide "Open in web" when there is no resolvable http(s) URL.
+  bool get hasWebUrl {
+    final u = url.trim();
+    return u.startsWith('https://') || u.startsWith('http://');
+  }
 }
 
 List<GurujiBook> configuredBooks() {
@@ -185,26 +182,19 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
     if (!f.existsSync()) {
       if (_progress.containsKey(b.file)) return;
       setState(() => _progress[b.file] = 0);
-      final part = File('${f.path}.part');
-      try {
-        f.parent.createSync(recursive: true);
-        await Dio().download(b.url, part.path, onReceiveProgress: (n, total) {
-          if (mounted && total > 0) setState(() => _progress[b.file] = n / total);
-        });
-        await part.rename(f.path);
-      } catch (_) {
-        try {
-          if (part.existsSync()) part.deleteSync();
-        } catch (_) {}
-        Toast.show('पुस्तक डाउनलोड नहीं हो पाई — इंटरनेट देखें');
-        if (mounted) setState(() => _progress.remove(b.file));
+      final err = await downloadEbookPdf(url: b.url, dest: f, onProgress: (p) {
+        if (mounted) setState(() => _progress[b.file] = p);
+      });
+      if (!mounted) return;
+      setState(() => _progress.remove(b.file));
+      if (err != null) {
+        Toast.show(err);
         return;
       }
-      if (mounted) setState(() => _progress.remove(b.file));
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => EbookReaderPage(key: ValueKey('ebook-reader-${b.file}'), book: b, pdfPath: f.path, playOpen: true),
+      builder: (_) => EbookReaderPage(key: ValueKey('ebook-reader-${b.file}'), book: b, pdfPath: f.path, playOpen: !DeviceProfile.I.small),
     ));
   }
 
@@ -212,12 +202,13 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
     final a = kGurujiCoverAsset[b.file];
     final cached = File('${Store.I.root.path}/ebooks/covers/${b.file}.jpg');
     Widget img;
+    final cw = displayDecodeWidth(context, 180);
     if (b.coverUrl != null && b.coverUrl!.isNotEmpty) {
-      img = Image.network(b.coverUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Image.asset(a ?? 'assets/brand/ebook/covers/gyanganga.jpg', fit: BoxFit.cover));
+      img = Image.network(b.coverUrl!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => Image.asset(a ?? 'assets/brand/ebook/covers/gyanganga.jpg', fit: BoxFit.cover, cacheWidth: cw));
     } else if (a != null) {
-      img = Image.asset(a, fit: BoxFit.cover, gaplessPlayback: true);
+      img = Image.asset(a, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else if (cached.existsSync()) {
-      img = Image.file(cached, fit: BoxFit.cover, gaplessPlayback: true);
+      img = Image.file(cached, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else {
       img = const ColoredBox(color: Color(0xFFF5E6C8), child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)));
     }
@@ -225,15 +216,21 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
   }
 
   @override
-  Widget build(BuildContext context) => _Shell(
-        title: 'गुरुजी की पुस्तकें',
-        subtitle: 'संत रामपाल जी महाराज · ${configuredBooks().length} पुस्तकें',
-        child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.62),
-          itemCount: configuredBooks().length,
-          itemBuilder: (context, i) {
-            final b = configuredBooks()[i];
+  Widget build(BuildContext context) {
+    final books = configuredBooks();
+    return SliverMainAxisGroup(slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: PageHeader(tone: Tone.maroon, icon: 'book-open', title: 'गुरुजी की पुस्तकें', subtitle: 'संत रामपाल जी महाराज · ${books.length} पुस्तकें'),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.only(bottom: 24),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.56),
+          delegate: SliverChildBuilderDelegate((context, i) {
+            final b = books[i];
             final p = _progress[b.file];
             final have = bookFile(b).existsSync();
             return GCard(
@@ -261,9 +258,21 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
                   GestureDetector(key: ValueKey('book-open-${b.file}'), onTap: () => _open(b), child: Text('खोलें', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.maroon))),
                   IconButton(key: ValueKey('book-share-${b.file}'), tooltip: 'शेयर', padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 32, minHeight: 32), onPressed: () => FileActions.shareText(b.title, b.url), icon: const GIcon('share-2', size: 16, color: GColors.brown)),
                 ]),
+                if (b.hasWebUrl)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: ValueKey('book-web-${b.file}'),
+                      onPressed: () => FileActions.openUrl(b.url),
+                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2), minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                      child: Text('Open in web', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.saffronDark)),
+                    ),
+                  ),
               ]),
             );
-          },
+          }, childCount: books.length),
         ),
-      );
+      ),
+    ]);
+  }
 }

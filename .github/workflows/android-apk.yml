@@ -301,11 +301,13 @@ jobs:
       - name: iOS platform folder (committed; created only if missing)
         run: |
           [ -d ios ] || flutter create --platforms=ios --org com.granth.app --project-name granthprabandhan .
-      - name: CocoaPods after pub get (SPM off; Firebase vs Google Sign-In)
+      - name: CocoaPods after pub get
         run: |
-          flutter config --no-enable-swift-package-manager
           flutter pub get
           # Generated.xcconfig (from pub get) is required by the Podfile.
+          # youtube_player_darwin is SPM-only, so SPM stays on (Flutter default).
+          # Explicit pod install keeps Podfile.lock in sync with Pods/Manifest.lock
+          # (fixes "The sandbox is not in sync with the Podfile.lock").
           cd ios
           pod repo update
           pod install --repo-update

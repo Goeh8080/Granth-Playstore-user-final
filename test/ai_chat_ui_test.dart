@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,8 +11,10 @@ import 'package:granthprabandhan/ai/chat_controller.dart';
 import 'package:granthprabandhan/ai/chat_store.dart';
 import 'package:granthprabandhan/ai/retriever.dart';
 import 'package:granthprabandhan/models/models.dart';
+import 'package:granthprabandhan/ai/ai_suggestions.dart';
 import 'package:granthprabandhan/screens/ai_screen.dart';
 import 'package:granthprabandhan/services/catalog_store.dart';
+import 'package:granthprabandhan/services/content_manifest.dart';
 import 'package:granthprabandhan/state/places.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/widgets/common.dart';
@@ -58,6 +63,11 @@ void main() {
     pramans = CatalogStore.I.pramans;
     client = GateClient();
     ChatController.I = ChatController(client: client, store: ChatStore.fresh());
+    debugAiSuggestionRandom = null;
+  });
+  tearDown(() {
+    debugAiSuggestionRandom = null;
+    ContentManifest.I.debugReset();
   });
 
   Future<void> openAi(WidgetTester t) async {
@@ -73,6 +83,61 @@ void main() {
         cited: cited ?? [for (final p in pramans.take(3)) int.parse(p.id)],
         provider: 'test',
       );
+
+  test('live shape fixture: 100 items, title/order/id, settings.show_count 5', () {
+    final raw = jsonDecode(File('test/fixtures/ai_suggestions_live.json').readAsStringSync());
+    final p = parseContentManifest(raw)!;
+    expect(p.hasAiSuggestions, isTrue);
+    expect(p.aiShowCount, 5);
+    expect(p.aiSuggestionItems, hasLength(100));
+    expect(p.aiSuggestionItems.first.id, 'sq_001');
+    expect(p.aiSuggestionItems.first.title, 'गीता में कर्म योग क्या है?');
+    expect(p.aiSuggestionItems.first.order, 0);
+    expect(p.aiSuggestionItems.last.id, 'sq_100');
+    expect(p.aiSuggestionItems.map((e) => e.id).toSet(), hasLength(100));
+    expect(p.aiSuggestionItems.map((e) => e.title).toSet(), hasLength(100));
+    // label / rev / shuffle are ignored; question text is title.
+    expect(p.aiSuggestionItems.map((e) => e.title).take(5).toList(), kAiSuggestions);
+  });
+
+  test('pick is distinct, length follows show_count, all from the pool', () {
+    final pool = [for (var i = 0; i < 20; i++) 'प्रश्न $i'];
+    for (var seed = 0; seed < 40; seed++) {
+      final got = pickAiSuggestions(pool: pool, count: 5, random: Random(seed));
+      expect(got, hasLength(5));
+      expect(got.toSet(), hasLength(5), reason: 'no repeats in one batch (seed $seed)');
+      expect(got.every(pool.contains), isTrue);
+    }
+    expect(pickAiSuggestions(pool: pool, count: 3, random: Random(1)), hasLength(3));
+    expect(pickAiSuggestions(pool: pool, count: 99, random: Random(1)), hasLength(20));
+    expect(pickAiSuggestions(pool: pool, count: 0, random: Random(1)), hasLength(5), reason: 'invalid count → default 5');
+    expect(resolveAiShowCount(null, 100), 5);
+    expect(resolveAiShowCount(-2, 100), 5);
+  });
+
+  test('fallback to bundled kAiSuggestions when the section is missing or items is empty', () {
+    expect(pickAiSuggestions(pool: const [], count: 5, random: Random(1)).toSet(), kAiSuggestions.toSet());
+    ContentManifest.I.debugReset();
+    expect(ContentManifest.I.aiSuggestionTitles(), isEmpty);
+    expect(ContentManifest.I.aiShowCount(), 5);
+    expect(pickAiSuggestions(random: Random(2)).toSet(), kAiSuggestions.toSet());
+  });
+
+  testWidgets('manifest show_count chips: 3 distinct titles from the pool', (t) async {
+    ContentManifest.I.debugSet(ParsedContent(
+      aiSuggestionItems: [for (var i = 0; i < 8; i++) ContentItem(id: 's$i', title: 'सुझाव $i', order: i)],
+      aiShowCount: 3,
+      hasAiSuggestions: true,
+    ));
+    debugAiSuggestionRandom = Random(7);
+    await openAi(t);
+    final chips = find.byWidgetPredicate((w) => w.key is ValueKey && (w.key as ValueKey).value.toString().startsWith('ai-sug-'));
+    expect(chips, findsNWidgets(3));
+    final labels = t.widgetList<Pill>(chips).map((p) => p.label).toList();
+    expect(labels.toSet(), hasLength(3));
+    expect(labels.every((s) => s.startsWith('सुझाव ')), isTrue);
+    expect(find.byKey(ValueKey('ai-sug-${kAiSuggestions.first}')), findsNothing);
+  });
 
   testWidgets('empty chat: intro, suggestion chips, text box, the AI-can-be-wrong note', (t) async {
     await openAi(t);

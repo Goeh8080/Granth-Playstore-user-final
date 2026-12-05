@@ -7,6 +7,8 @@ import '../services/remote_config.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
+import '../ai/ai_suggestions.dart';
+export '../ai/ai_suggestions.dart' show kAiSuggestions, pickAiSuggestions;
 import '../ai/quiz_v2_flow.dart';
 import '../widgets/quiz_v2_view.dart';
 import '../ai/ai_client.dart';
@@ -33,15 +35,6 @@ import '../widgets/panel.dart';
 /// Where the AI usage policy page is (the note under the text box links here).
 const String kAiPolicyLink = '#/legal?p=ai';
 
-/// Suggestions on the empty chat. Each is answerable from the catalog.
-const List<String> kAiSuggestions = [
-  'गीता में कर्म योग क्या है?',
-  'श्राद्ध के बारे में ग्रंथ क्या कहते हैं?',
-  'मूर्ति पूजा पर क्या प्रमाण हैं?',
-  'सतलोक क्या है?',
-  'पुनर्जन्म से मुक्ति कैसे मिलती है?',
-];
-
 /// तत्त्व AI से पूछे — the chat. The text box ([AiComposer]) is pinned under the page by
 /// `HomeShell`; everything else is a normal sliver list inside the shared scroll view.
 class AiPanel extends StatefulWidget {
@@ -57,12 +50,14 @@ class _AiPanelState extends State<AiPanel> {
   int _tick = 0;
   String? _id;
   final Map<int, Praman> _byId = {};
+  List<String> _suggestions = const [];
 
   @override
   void initState() {
     super.initState();
     _tick = c.tick;
     _id = c.current?.id;
+    _suggestions = pickAiSuggestions();
     c.addListener(_onChat);
     c.load().then((_) {
       if (mounted) _toBottomIfFresh();
@@ -108,6 +103,7 @@ class _AiPanelState extends State<AiPanel> {
     final near = p == null || !p.hasContentDimensions || p.maxScrollExtent - p.pixels < 260;
     final last = c.messages.isEmpty ? null : c.messages.last;
     if (last == null) {
+      _suggestions = pickAiSuggestions();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && (_pos?.hasContentDimensions ?? false)) _pos!.jumpTo(0);
       });
@@ -203,7 +199,7 @@ class _AiPanelState extends State<AiPanel> {
                 child: Entry(
                   index: 1,
                   dx: dx,
-                  child: _Intro(onAsk: (q) => askQuestion(q)),
+                  child: _Intro(onAsk: (q) => askQuestion(q), suggestions: _suggestions),
                 ),
               )
             else
@@ -323,8 +319,9 @@ Future<bool> askQuestion(String q) async {
 // ---------------------------------------------------------------------------------------
 
 class _Intro extends StatelessWidget {
-  const _Intro({required this.onAsk});
+  const _Intro({required this.onAsk, required this.suggestions});
   final void Function(String) onAsk;
+  final List<String> suggestions;
 
   @override
   Widget build(BuildContext context) => GCard(
@@ -357,7 +354,7 @@ class _Intro extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final s in kAiSuggestions)
+            for (final s in suggestions)
               Pill(key: ValueKey('ai-sug-$s'), label: s, tone: PillTone.topic, fontSize: 14, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), onTap: () => onAsk(s)),
           ],
         ),

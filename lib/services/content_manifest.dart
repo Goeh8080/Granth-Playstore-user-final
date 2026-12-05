@@ -133,6 +133,9 @@ class ParsedContent {
     this.hasPdfs = false,
     this.terms,
     this.hasTerms = false,
+    this.aiSuggestionItems = const [],
+    this.aiShowCount = 5,
+    this.hasAiSuggestions = false,
   });
 
   final int schema, revision;
@@ -150,6 +153,12 @@ class ParsedContent {
   final bool hasLogo, hasAarti, hasCounter, hasBhakti, hasPdfs;
   final TermsDoc? terms;
   final bool hasTerms;
+
+  /// `sections.ai_suggestions.items` (question text is [ContentItem.title]).
+  final List<ContentItem> aiSuggestionItems;
+  /// `settings.show_count`, default 5 (invalid / missing → 5).
+  final int aiShowCount;
+  final bool hasAiSuggestions;
 
   static const empty = ParsedContent();
 
@@ -296,6 +305,11 @@ ParsedContent? parseContentManifest(Object? raw) {
     }
   }
 
+  final aiSug = _map(sections['ai_suggestions']);
+  final aiSuggestionItems = _items(aiSug?['items'], cap: 400);
+  final showRaw = _map(aiSug?['settings'])?['show_count'];
+  final aiShowCount = showRaw is num && showRaw.toInt() >= 1 ? showRaw.toInt() : 5;
+
   final custom = <String, List<ContentItem>>{};
   sections.forEach((id, val) {
     if (!id.startsWith('x_') || val is! Map) return;
@@ -326,6 +340,9 @@ ParsedContent? parseContentManifest(Object? raw) {
     hasPdfs: pdfs != null,
     terms: terms,
     hasTerms: hasTerms,
+    aiSuggestionItems: aiSuggestionItems,
+    aiShowCount: aiShowCount,
+    hasAiSuggestions: aiSug != null,
   );
 }
 
@@ -410,6 +427,12 @@ class ContentManifest extends ChangeNotifier {
   /// Live `sections.terms`, or the bundled fallback when the section is omitted / empty.
   TermsDoc termsDoc() => (current.hasTerms && current.terms != null && current.terms!.hasBody) ? current.terms! : TermsDoc.bundled;
 
+  /// Titles from `sections.ai_suggestions.items` (empty → caller uses bundled fallback).
+  List<String> aiSuggestionTitles() => [for (final e in current.aiSuggestionItems) if (e.title.trim().isNotEmpty) e.title.trim()];
+
+  /// `settings.show_count`, or 5 when the section is missing / the value is invalid.
+  int aiShowCount() => current.aiShowCount < 1 ? 5 : current.aiShowCount;
+
   List<ContentItem> aartiSlots() => current.aartiItems;
 
   List<ContentItem> bhaktiAudioItems() => current.bhaktiItems.where((e) => e.audio != null || (e.streamUrl != null && e.streamUrl!.isNotEmpty)).toList();
@@ -429,7 +452,7 @@ class ContentManifest extends ChangeNotifier {
         logoMode: logoMode ?? m.logoMode,
         logoPack: logoPack ?? m.logoPack,
         hasLogo: false,
-        terms: m.terms, hasTerms: m.hasTerms,
+        terms: m.terms, hasTerms: m.hasTerms, aiSuggestionItems: m.aiSuggestionItems, aiShowCount: m.aiShowCount, hasAiSuggestions: m.hasAiSuggestions,
       );
       changed = true;
     }
@@ -447,7 +470,7 @@ class ContentManifest extends ChangeNotifier {
             if (d.url != null) ContentItem(id: d.id, title: d.id, image: ContentFile(id: d.id, url: d.url!)),
         ],
         hasCounter: false,
-        terms: m.terms, hasTerms: m.hasTerms,
+        terms: m.terms, hasTerms: m.hasTerms, aiSuggestionItems: m.aiSuggestionItems, aiShowCount: m.aiShowCount, hasAiSuggestions: m.hasAiSuggestions,
       );
       changed = true;
     }
@@ -465,7 +488,7 @@ class ContentManifest extends ChangeNotifier {
             ContentItem(id: canonAartiId(a.id), title: a.title, text: a.time, streamUrl: a.streamUrl, youtubeUrl: a.youtubeUrl, file: a.asset),
         ],
         hasBhakti: false,
-        terms: m.terms, hasTerms: m.hasTerms,
+        terms: m.terms, hasTerms: m.hasTerms, aiSuggestionItems: m.aiSuggestionItems, aiShowCount: m.aiShowCount, hasAiSuggestions: m.hasAiSuggestions,
       );
       changed = true;
     }
@@ -478,7 +501,7 @@ class ContentManifest extends ChangeNotifier {
         hasLogo: m.hasLogo, hasAarti: m.hasAarti, hasCounter: m.hasCounter, hasBhakti: m.hasBhakti,
         granthPdfs: granthPdfs,
         hasPdfs: false,
-        terms: m.terms, hasTerms: m.hasTerms,
+        terms: m.terms, hasTerms: m.hasTerms, aiSuggestionItems: m.aiSuggestionItems, aiShowCount: m.aiShowCount, hasAiSuggestions: m.hasAiSuggestions,
       );
       changed = true;
     }

@@ -12,6 +12,7 @@ import 'admin_sync.dart';
 import 'ai_feedback.dart';
 import 'analytics.dart';
 import 'api.dart';
+import 'content_manifest.dart';
 import 'media_manifest.dart';
 import 'remote_config.dart';
 import 'events.dart';
@@ -452,6 +453,7 @@ class CatalogStore extends ChangeNotifier {
     unawaited(RemoteConfig.I.refresh());
     // t421: admin icons / videos (public media manifest, ETag; optional, decorative).
     unawaited(MediaManifest.I.refresh());
+    unawaited(ContentManifest.I.refresh());
     // Round 13, same cycle: the admin's key notes (ETag) and the answers to the user's questions.
     unawaited(AdminKnowledge.I.refresh());
     unawaited(AdminSync.I.poll());

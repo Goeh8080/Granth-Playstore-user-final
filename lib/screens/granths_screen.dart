@@ -212,7 +212,6 @@ class _GranthCardState extends State<GranthCard> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final g = widget.granth;
     final s = g.pramanCount;
-    final url = g.granthUrl;
     final cols = widget.cols;
     final heroTag = 'granth-cover-${g.id}';
     return ListenableBuilder(
@@ -312,7 +311,6 @@ class _GranthCardState extends State<GranthCard> with SingleTickerProviderStateM
                     if (s > 0) pill('$s प्रमाण', icon: 'image', tone: PillTone.maroon, onTap: _go),
                     pill('${widget.index}/${widget.total}', icon: 'library'),
                     pill('Share', icon: 'share-2', onTap: () => FileActions.shareText(g.title, shareLink('granth', g.id))),
-                    if (url.isNotEmpty) pill('Original PDF', onTap: () => FileActions.openUrl(url)),
                     pill('हाईलाइट PDF', tone: PillTone.maroon, onTap: () => askPdf(context, GranthPdfRequest(g), cardKey: _card)),
                     if (offline) pill('ऑफलाइन'),
                   ]),

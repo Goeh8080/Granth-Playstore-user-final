@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/file_actions.dart';
+import '../services/content_manifest.dart';
 import '../services/media_manifest.dart';
 
 /// Official Bhakti Bodh MP3s from https://www.jagatgururampalji.org/hi/audio-satsang/bhaktibodh-mp3/
@@ -22,10 +23,13 @@ class Aarti {
 }
 
 const kManglacharanAsset = 'assets/brand/aarti/manglacharan.m4a';
-const kAartiArtwork = 'assets/brand/guruji_face.png';
 const kGurujiName = 'संत रामपाल जी महाराज';
 
 const kAartiStreamUrl = {
+  'nitya_niyam': 'https://www.jagatgururampalji.org/bhakti%20bodh/Nitayniyam.mp3',
+  'asur_nikandan': 'https://www.jagatgururampalji.org/bhakti%20bodh/Asurnikandanrameni.mp3',
+  'sandhya_aarti': 'https://www.jagatgururampalji.org/bhakti%20bodh/Sandhyaaarti.mp3',
+  // aliases for older slot ids
   'morning': 'https://www.jagatgururampalji.org/bhakti%20bodh/Nitayniyam.mp3',
   'noon': 'https://www.jagatgururampalji.org/bhakti%20bodh/Asurnikandanrameni.mp3',
   'evening': 'https://www.jagatgururampalji.org/bhakti%20bodh/Sandhyaaarti.mp3',
@@ -33,6 +37,9 @@ const kAartiStreamUrl = {
 
 const kAartiYoutubeUrl = {
   'manglacharan': 'https://www.youtube.com/watch?v=of1JUoU3Ud8',
+  'nitya_niyam': 'https://www.youtube.com/watch?v=PioAYDK880A',
+  'asur_nikandan': 'https://www.youtube.com/watch?v=_gm-NcYHCls',
+  'sandhya_aarti': 'https://www.youtube.com/watch?v=F0VPL-SWHUE',
   'morning': 'https://www.youtube.com/watch?v=PioAYDK880A',
   'noon': 'https://www.youtube.com/watch?v=_gm-NcYHCls',
   'evening': 'https://www.youtube.com/watch?v=F0VPL-SWHUE',
@@ -40,12 +47,57 @@ const kAartiYoutubeUrl = {
 
 const kAartis = [
   Aarti('manglacharan', 'मंगलाचरण', 'प्रातः', asset: kManglacharanAsset, youtubeUrl: 'https://www.youtube.com/watch?v=of1JUoU3Ud8'),
-  Aarti('morning', 'नित्य नियम', 'प्रातः', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Nitayniyam.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=PioAYDK880A'),
-  Aarti('noon', 'असुर निकंदन रमैणी', 'दोपहर', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Asurnikandanrameni.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=_gm-NcYHCls'),
-  Aarti('evening', 'संध्या आरती', 'सायं', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Sandhyaaarti.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=F0VPL-SWHUE'),
+  Aarti('nitya_niyam', 'नित्य नियम', 'प्रातः', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Nitayniyam.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=PioAYDK880A'),
+  Aarti('asur_nikandan', 'असुर निकंदन रमैणी', 'दोपहर', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Asurnikandanrameni.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=_gm-NcYHCls'),
+  Aarti('sandhya_aarti', 'संध्या आरती', 'सायं', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Sandhyaaarti.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=F0VPL-SWHUE'),
 ];
 
-ManifestVideo? aartiVideo(String id) => MediaManifest.I.videoFor('aarti', target: id);
+ManifestVideo? aartiVideo(String id) => MediaManifest.I.videoFor('aarti', target: id) ?? MediaManifest.I.videoFor('aarti', target: canonAartiId(id));
+
+/// Admin `bhakti_bodh.aarti` when present, else the bundled मंगलाचरण + official streams.
+List<Aarti> configuredAartis() {
+  final byId = {for (final a in kAartis) a.id: a};
+  for (final it in ContentManifest.I.aartiSlots()) {
+    final id = canonAartiId(it.id);
+    final prev = byId[id];
+    final bundledFile = it.file == 'bundled:manglacharan' ? kManglacharanAsset : it.file;
+    final asset = (bundledFile != null && bundledFile.startsWith('assets/'))
+        ? bundledFile
+        : (it.streamUrl == null && id == 'manglacharan' ? kManglacharanAsset : prev?.asset);
+    byId[id] = Aarti(
+      id,
+      it.title.isNotEmpty ? it.title : (prev?.title ?? id),
+      it.text.isNotEmpty ? it.text : (prev?.time ?? ''),
+      asset: asset,
+      streamUrl: it.streamUrl ?? prev?.streamUrl,
+      youtubeUrl: it.youtubeUrl ?? prev?.youtubeUrl,
+    );
+  }
+  final out = [for (final id in kAartiSlotIds) byId[id] ?? kAartis.firstWhere((a) => a.id == id)];
+  for (final it in ContentManifest.I.bhaktiAudioItems()) {
+    final id = canonAartiId(it.id);
+    if (out.any((a) => a.id == id)) continue;
+    out.add(Aarti(id, it.title, it.text, streamUrl: it.streamUrl ?? it.audio?.url, youtubeUrl: it.youtubeUrl));
+  }
+  return out;
+}
+
+/// Admin-set player image; null / empty means no photograph.
+String? aartiPlayerArtwork() => ContentManifest.I.playerImageUrl;
+
+Widget aartiArtImage({Key? key, BoxFit fit = BoxFit.contain}) {
+  final url = aartiPlayerArtwork();
+  if (url == null || url.isEmpty) {
+    return DecoratedBox(
+      key: key,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A2420), Color(0xFF1A1010)]),
+      ),
+    );
+  }
+  return Image.network(url, key: key, fit: fit, gaplessPlayback: true, errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF2A1816)));
+}
+
 
 Future<void> playAarti(BuildContext context, Aarti a) async {
   final v = aartiVideo(a.id);
@@ -202,17 +254,17 @@ class AartiPlayback extends ChangeNotifier {
   Future<void> skipSeconds(int s) => seek(pos + Duration(seconds: s));
 
   Future<void> skip(int dir) async {
-    if (kAartis.isEmpty) return;
-    final i = kAartis.indexWhere((a) => a.id == current?.id);
+    if (configuredAartis().isEmpty) return;
+    final i = configuredAartis().indexWhere((a) => a.id == current?.id);
     int n;
     if (shuffle) {
-      n = (i + 1 + DateTime.now().millisecond) % kAartis.length;
-      if (n == i && kAartis.length > 1) n = (i + 1) % kAartis.length;
+      n = (i + 1 + DateTime.now().millisecond) % configuredAartis().length;
+      if (n == i && configuredAartis().length > 1) n = (i + 1) % configuredAartis().length;
     } else {
-      n = (i + dir) % kAartis.length;
-      if (n < 0) n += kAartis.length;
+      n = (i + dir) % configuredAartis().length;
+      if (n < 0) n += configuredAartis().length;
     }
-    final a = kAartis[n];
+    final a = configuredAartis()[n];
     await load(a, overrideUrl: aartiVideo(a.id)?.url);
   }
 
@@ -311,7 +363,7 @@ class _AartiPlayerPageState extends State<AartiPlayerPage> {
       body: Stack(fit: StackFit.expand, children: [
         // ImageBackground + blur 25, then rgba(16,12,12,0.64) fill (SRJM AudioPlayer).
         Positioned.fill(
-          child: Image.asset(kAartiArtwork, fit: BoxFit.cover, key: const ValueKey('aarti-art-bg')),
+          child: aartiArtImage(fit: BoxFit.cover, key: const ValueKey('aarti-art-bg')),
         ),
         Positioned.fill(
           child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 25, sigmaY: 25), child: const ColoredBox(color: _overlay)),
@@ -342,7 +394,7 @@ class _AartiPlayerPageState extends State<AartiPlayerPage> {
                           height: side,
                           decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: _white, width: 1)),
                           clipBehavior: Clip.antiAlias,
-                          child: Image.asset(kAartiArtwork, fit: BoxFit.contain),
+                          child: aartiArtImage(fit: BoxFit.contain),
                         ),
                       ),
                       SizedBox(
@@ -530,7 +582,7 @@ class AartiMiniPlayer extends StatelessWidget {
                     width: 40, height: 40,
                     decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: _white, width: 0.5)),
                     clipBehavior: Clip.antiAlias,
-                    child: Image.asset(kAartiArtwork, fit: BoxFit.contain),
+                    child: aartiArtImage(fit: BoxFit.contain),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

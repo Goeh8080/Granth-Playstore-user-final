@@ -60,7 +60,7 @@ extension _GroupIconV3 on GroupIconPainter {
   bool _paintV3(Canvas canvas, Size size) {
     if (classic || _rec) return false;
     final key = _v3Key;
-    final pic = IconV3Cache.get(('g', key, dark), (c) {
+    final pic = IconV3Cache.get(('g', key, dark, GranthIconStyle.pack), (c) {
       final pal = folderPaletteV3(key);
       paintTileV3(c, pal, deep: false, dark: dark);
       if (_nonBookV3.contains(key)) {

@@ -213,7 +213,7 @@ void main() {
     await fingerTap(t, find.byKey(const ValueKey('set-share-app')));
     await t.pump(const Duration(milliseconds: 100));
     expect(shared, isNotEmpty);
-    expect('${shared.last.arguments}', contains(kPlayStoreUrl));
+    expect('${shared.last.arguments}', contains(kDefaultAppShareUrl));
     expect(t.takeException(), isNull);
   });
 

@@ -6,6 +6,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config.dart';
+import 'admin_media.dart';
+import 'content_manifest.dart';
+import 'api.dart' show kDefaultAppShareUrl;
 import '../legal/legal_pages.dart';
 import '../theme/app_theme.dart';
 import 'app_update.dart' show AppUpdateInfo, parseAppUpdate;
@@ -85,6 +88,13 @@ class ParsedConfig {
     this.dailyPraman,
     this.theme,
     this.legal = const [],
+    this.logoMode,
+    this.logoPack,
+    this.shareUrl = kDefaultAppShareUrl,
+    this.counter = CounterCfg.fallback,
+    this.hasCounter = false,
+    this.bhaktiBodh = BhaktiBodhCfg.fallback,
+    this.hasBhakti = false,
   });
   final int version;
   final Structure? structure;
@@ -142,6 +152,20 @@ class ParsedConfig {
 
   /// t430 top-level `legal` `[{id, title, body, updated_at}]`; empty = bundled texts.
   final List<RemoteLegal> legal;
+
+  /// Legacy `ui.logo_mode` (`normal` | `shiny`); null = not in this config.json.
+  final String? logoMode;
+
+  /// Legacy `ui.logo_pack` (`default` | `gold_rim`); null = not in this config.json.
+  final String? logoPack;
+
+  /// `ui.share_url`; bundled fallback is the closed-testing Play link.
+  final String shareUrl;
+
+  final CounterCfg counter;
+  final bool hasCounter;
+  final BhaktiBodhCfg bhaktiBodh;
+  final bool hasBhakti;
 }
 
 class DailyPick {
@@ -432,6 +456,13 @@ ParsedConfig? parseConfig(String text, {int cachedVersion = 0, int appBuild = kB
       dailyPraman: _parseDaily(_map(j['daily_praman'])),
       theme: _map(j['theme']),
       legal: parseLegal(j['legal']),
+      logoMode: parseLogoMode(_map(j['ui'])?['logo_mode'] ?? _map(j['ui'])?['logoMode']),
+      logoPack: parseLogoPack(_map(j['ui'])?['logo_pack'] ?? _map(j['ui'])?['logoPack']),
+      shareUrl: parseShareUrl(_map(j['ui'])?['share_url'] ?? _map(j['ui'])?['shareUrl']),
+      counter: parseCounter(_map(j['counter'])),
+      hasCounter: _map(j['counter']) != null,
+      bhaktiBodh: parseBhaktiBodh(_map(j['bhakti_bodh']) ?? _map(j['bhaktiBodh'])),
+      hasBhakti: (_map(j['bhakti_bodh']) ?? _map(j['bhaktiBodh'])) != null,
     );
   } catch (e) {
     return fail('error: $e');
@@ -617,6 +648,9 @@ class RemoteConfig extends ChangeNotifier {
   List<String> trendingTopics = const [];
   DailyPick? dailyPraman;
 
+  /// `ui.logo_mode` / `ui.logo_pack` / `ui.share_url` (bundled fallbacks).
+  String shareUrl = kDefaultAppShareUrl;
+
   /// Last refresh outcome, for tests/diagnostics: `updated`, `unchanged`, `ignored:<why>`, `failed`.
   String lastResult = 'none';
 
@@ -748,6 +782,14 @@ class RemoteConfig extends ChangeNotifier {
     }
     AppTheme.I.apply(p.theme);
     remoteLegal = p.legal;
+    shareUrl = p.shareUrl;
+    ContentManifest.I.applyLegacy(
+      logoMode: p.logoMode,
+      logoPack: p.logoPack,
+      counter: p.hasCounter ? p.counter : null,
+      bhakti: p.hasBhakti ? p.bhaktiBodh : null,
+      granthPdfs: p.hasBhakti && p.bhaktiBodh.granthPdfs.isNotEmpty ? p.bhaktiBodh.granthPdfs : null,
+    );
     Shelves.useRemote(p.structure, p.overrides);
     CatalogStore.I.setHidden(p.hidden);
     if (gridChanged) UiPrefs.I.remoteChanged();
@@ -787,12 +829,14 @@ class RemoteConfig extends ChangeNotifier {
     appUpdate = null;
     trendingTopics = const [];
     dailyPraman = null;
+    shareUrl = kDefaultAppShareUrl;
     lastResult = 'none';
     _cachedBody = null;
     AppTheme.I.apply(null);
     remoteLegal = const [];
     Shelves.useRemote(null, const {});
   }
+
 }
 
 

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../screens/bhakti_bodh.dart';
+import '../services/device_profile.dart';
 import '../services/pdf_pages.dart';
 /// eBook-app (com.satlokashram.ebook) reader: weave board, cover-open riffle, cylinder
 /// page curl, single page in portrait and a two-page spread in landscape, and the same
@@ -112,12 +113,30 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   }
 
   Future<void> _prefetch(int p) async {
-    final want = <int>{p, p + 1, p - 1, p + 2};
+    // Lazy: only the current page and its immediate neighbours. Never decode the
+    // whole document, and never on the UI isolate beyond codec completion.
+    final radius = DeviceProfile.I.ebookPrefetch;
+    final want = <int>{for (var i = p - radius; i <= p + radius; i++) i};
+    if (_spread) {
+      want.add(p + 1);
+      want.add(p + 2);
+    }
+    want.removeWhere((i) => i < 0 || i >= _count);
+    final cap = DeviceProfile.I.ebookBitmapCap;
+    for (final k in _bitmaps.keys.toList()) {
+      if (!want.contains(k) || _bitmaps.length > cap) {
+        if (want.contains(k) && _bitmaps.length <= cap) continue;
+        if (want.contains(k)) continue;
+        _bitmaps.remove(k)?.dispose();
+      }
+    }
+    if (_inTest) return;
     for (final i in want) {
-      if (i < 0 || i >= _count || _rasters.containsKey(i)) continue;
-      if (_inTest) continue;
-      final f = await PdfPages.render(widget.pdfPath, widget.book.file, i);
+      if (_bitmaps.containsKey(i)) continue;
+      File? f = _rasters[i];
+      f ??= await PdfPages.render(widget.pdfPath, widget.book.file, i, maxSide: DeviceProfile.I.ebookMaxSide);
       if (f == null || !mounted) continue;
+      _rasters[i] = f;
       ui.Image? bmp;
       try {
         final bytes = await f.readAsBytes();
@@ -129,14 +148,12 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
         continue;
       }
       setState(() {
-        _rasters[i] = f;
         if (bmp != null) {
           _bitmaps.remove(i)?.dispose();
           _bitmaps[i] = bmp;
         }
       });
       if (i == 0) {
-        // keep a list cover from page 1 when none was bundled
         final c = PdfPages.coverFile(widget.book.file);
         if (!c.existsSync()) {
           try {

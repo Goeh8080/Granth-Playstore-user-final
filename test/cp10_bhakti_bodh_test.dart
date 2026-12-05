@@ -25,19 +25,19 @@ void main() {
       expect(b.url, startsWith('https://www.jagatgururampalji.org/'));
       expect(b.url, endsWith('.pdf'));
     }
-    expect(kAartis.map((a) => a.id), ['manglacharan', 'morning', 'noon', 'evening']);
+    expect(kAartis.map((a) => a.id), ['manglacharan', 'nitya_niyam', 'asur_nikandan', 'sandhya_aarti']);
     expect({for (final a in kAartis) a.id: a.title}['manglacharan'], 'मंगलाचरण');
-    expect({for (final a in kAartis) a.id: a.title}['morning'], 'नित्य नियम');
-    expect({for (final a in kAartis) a.id: a.title}['noon'], 'असुर निकंदन रमैणी');
-    expect({for (final a in kAartis) a.id: a.title}['evening'], 'संध्या आरती');
+    expect({for (final a in kAartis) a.id: a.title}['nitya_niyam'], 'नित्य नियम');
+    expect({for (final a in kAartis) a.id: a.title}['asur_nikandan'], 'असुर निकंदन रमैणी');
+    expect({for (final a in kAartis) a.id: a.title}['sandhya_aarti'], 'संध्या आरती');
     expect(kAartis.first.asset, kManglacharanAsset);
     expect(File(kManglacharanAsset).existsSync(), isTrue);
     expect(File(kManglacharanAsset).lengthSync(), lessThan(15 * 1024 * 1024));
     expect(File(kManglacharanAsset).lengthSync(), greaterThan(500 * 1024));
-    expect(kAartiStreamUrl['morning'], contains('jagatgururampalji.org'));
-    expect(kAartiStreamUrl['noon'], contains('Asurnikandanrameni.mp3'));
-    expect(kAartiStreamUrl['evening'], contains('Sandhyaaarti.mp3'));
-    expect(aartiVideo('morning'), MediaManifest.I.videoFor('aarti', target: 'morning'));
+    expect(kAartiStreamUrl['nitya_niyam'], contains('jagatgururampalji.org'));
+    expect(kAartiStreamUrl['asur_nikandan'], contains('Asurnikandanrameni.mp3'));
+    expect(kAartiStreamUrl['sandhya_aarti'], contains('Sandhyaaarti.mp3'));
+    expect(aartiVideo('nitya_niyam'), MediaManifest.I.videoFor('aarti', target: 'nitya_niyam'));
   });
 
   testWidgets('menu → भक्ति बोध → two square cards → aarti list and books', (t) async {

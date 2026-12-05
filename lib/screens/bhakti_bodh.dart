@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/file_actions.dart';
 import '../services/storage.dart';
 import '../state/toast.dart';
+import '../services/content_manifest.dart';
 import '../theme/colors.dart';
 import '../widgets/aarti_player.dart';
 import '../widgets/ebook_reader.dart';
@@ -32,7 +33,7 @@ class BhaktiBodhPage extends StatelessWidget {
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPage())))),
               const SizedBox(width: 14),
-              Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${kGurujiBooks.length} पुस्तकें', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GurujiBooksPage())))),
+              Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${configuredBooks().length} पुस्तकें', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GurujiBooksPage())))),
             ]),
           ),
         ),
@@ -94,7 +95,7 @@ class AartiPage extends StatelessWidget {
         subtitle: 'मंगलाचरण और दिन में 3 बार · छूकर सुनें',
         child: Column(children: [
           Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
-          for (final a in kAartis) ...[
+          for (final a in configuredAartis()) ...[
             GCard(
               key: ValueKey('aarti-${a.id}'),
               onTap: () => playAarti(context, a),
@@ -121,10 +122,20 @@ class AartiPage extends StatelessWidget {
 }
 
 class GurujiBook {
-  const GurujiBook(this.title, this.file);
+  const GurujiBook(this.title, this.file, {this.remoteUrl, this.coverUrl});
   final String title;
   final String file;
-  String get url => 'https://www.jagatgururampalji.org/$file';
+  final String? remoteUrl;
+  final String? coverUrl;
+  String get url => remoteUrl ?? 'https://www.jagatgururampalji.org/$file';
+}
+
+List<GurujiBook> configuredBooks() {
+  final items = ContentManifest.I.books();
+  if (items.isEmpty) return kGurujiBooks;
+  return [
+    for (final b in items) GurujiBook(b.title, b.file.isEmpty ? '${b.id}.pdf' : b.file, remoteUrl: b.url, coverUrl: b.cover),
+  ];
 }
 
 /// Every book of the eBook app (its links; PDFs are fetched on demand, not bundled).
@@ -201,7 +212,9 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
     final a = kGurujiCoverAsset[b.file];
     final cached = File('${Store.I.root.path}/ebooks/covers/${b.file}.jpg');
     Widget img;
-    if (a != null) {
+    if (b.coverUrl != null && b.coverUrl!.isNotEmpty) {
+      img = Image.network(b.coverUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Image.asset(a ?? 'assets/brand/ebook/covers/gyanganga.jpg', fit: BoxFit.cover));
+    } else if (a != null) {
       img = Image.asset(a, fit: BoxFit.cover, gaplessPlayback: true);
     } else if (cached.existsSync()) {
       img = Image.file(cached, fit: BoxFit.cover, gaplessPlayback: true);
@@ -214,13 +227,13 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
   @override
   Widget build(BuildContext context) => _Shell(
         title: 'गुरुजी की पुस्तकें',
-        subtitle: 'संत रामपाल जी महाराज · ${kGurujiBooks.length} पुस्तकें',
+        subtitle: 'संत रामपाल जी महाराज · ${configuredBooks().length} पुस्तकें',
         child: GridView.builder(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.62),
-          itemCount: kGurujiBooks.length,
+          itemCount: configuredBooks().length,
           itemBuilder: (context, i) {
-            final b = kGurujiBooks[i];
+            final b = configuredBooks()[i];
             final p = _progress[b.file];
             final have = bookFile(b).existsSync();
             return GCard(

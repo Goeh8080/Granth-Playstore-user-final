@@ -35,6 +35,8 @@ import java.util.concurrent.Executors
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "com.granth.app/downloads"
+    // One worker for PdfRenderer (not thread-safe; opening a document on the UI thread hung low-end phones).
+    private val pdfExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
     private var pendingNotif: MethodChannel.Result? = null
 
@@ -217,12 +219,17 @@ class MainActivity : FlutterActivity() {
     private fun pdfPageCount(call: MethodCall, result: MethodChannel.Result) {
         val path = call.argument<String>("path")
         if (path.isNullOrEmpty()) { result.error("args", "path", null); return }
-        try {
-            android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                android.graphics.pdf.PdfRenderer(pfd).use { r -> result.success(r.pageCount) }
+        pdfExecutor.execute {
+            try {
+                android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                        val n = r.pageCount
+                        runOnUiThread { result.success(n) }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("pdf", e.message, null) }
             }
-        } catch (e: Exception) {
-            result.error("pdf", e.message, null)
         }
     }
 
@@ -232,7 +239,7 @@ class MainActivity : FlutterActivity() {
         val page = call.argument<Int>("page") ?: 0
         val maxSide = call.argument<Int>("maxSide") ?: 1600
         if (path.isNullOrEmpty() || out.isNullOrEmpty()) { result.error("args", "path/out", null); return }
-        Thread {
+        pdfExecutor.execute {
             try {
                 android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     android.graphics.pdf.PdfRenderer(pfd).use { renderer ->
@@ -258,7 +265,7 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 runOnUiThread { result.error("pdf", e.message, null) }
             }
-        }.start()
+        }
     }
 
     private fun openHighlighter(call: MethodCall, result: MethodChannel.Result) {

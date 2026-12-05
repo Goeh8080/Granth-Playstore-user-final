@@ -7,7 +7,6 @@ import '../screens/support_chat.dart';
 import '../screens/home_shell.dart' show SyncStrip;
 import '../config.dart' show kAppVersion;
 import '../models/models.dart';
-import '../services/api.dart' show kPlayStoreUrl;
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/firebase_bridge.dart';
@@ -908,7 +907,7 @@ class _SettingsState extends State<_Settings> {
                     direct: true,
                     icon: 'share-2',
                     label: 'ऐप शेयर करें',
-                    onTap: () => FileActions.shareText('ग्रंथ प्रबंधन — सत ग्रंथों के प्रमाण', kPlayStoreUrl),
+                    onTap: () => FileActions.shareText('ग्रंथ प्रबंधन — सत ग्रंथों के प्रमाण', RemoteConfig.I.shareUrl),
                   ),
                   Pill(key: const ValueKey('set-reset'), direct: true, label: 'सेटिंग रीसेट करें', onTap: () => _reset(context)),
                 ]),

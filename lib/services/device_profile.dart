@@ -30,6 +30,16 @@ class DeviceProfile {
   /// Parallel picture downloads per PDF.
   int get imageWorkers => small ? 3 : (medium ? 5 : 8);
 
+  /// Longest side of a Bhakti Bodh / eBook page raster. Low-RAM phones stay well under
+  /// a 1600 px decode (that was hanging devices like the Samsung F17).
+  int get ebookMaxSide => small ? 720 : (medium ? 1080 : 1280);
+
+  /// How many neighbouring pages to keep decoded in memory (current ± this).
+  int get ebookPrefetch => 1;
+
+  /// Max decoded page bitmaps held at once.
+  int get ebookBitmapCap => small ? 3 : (medium ? 5 : 7);
+
   static Future<void> load() async {
     final m = await NativeBridge.deviceInfo();
     if (m == null) return;

@@ -14,9 +14,11 @@
 // one AnimationController per icon only while it is on, and never runs when the platform
 // asks for reduced motion (`MediaQuery.disableAnimations`) or inside a muted [TickerMode].
 import 'dart:collection';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 /// App-wide switches of the icon look. Change them before the icons build (e.g. from a
@@ -33,8 +35,15 @@ abstract final class GranthIconStyle {
   /// to keep the v2 behaviour where the folder's [Tone] colours every religion tile.
   static bool religionUsesTone = false;
 
-  /// One shimmer sweep + pause.
-  static Duration shimmerPeriod = const Duration(milliseconds: 3200);
+  /// One continuous diagonal sweep (matches the header mala shine).
+  static Duration shimmerPeriod = const Duration(milliseconds: 2500);
+
+  /// `default` (current tiles) or `gold_rim` (pack icons / drawn gold rim fallback).
+  static String pack = 'default';
+  static bool get glossy => pack == 'gold_rim';
+
+  /// Test-only: let the shine ticker run (off by default so pumpAndSettle is safe).
+  static bool animateInTests = false;
 }
 
 /// The colours of one icon: the tile gradient and (for religion symbols) the glyph ink.
@@ -315,6 +324,27 @@ void paintTileV3(
         ..color = Colors.white.withValues(alpha: 0.10),
     );
   }
+  // Optional glossy pack: a gold metal rim around the same rounded tile.
+  if (GranthIconStyle.glossy) {
+    c.drawRRect(
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.048
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFF8E7A8), Color(0xFFC9A84C), Color(0xFF8A6A1C), Color(0xFFF3D56A)],
+        ).createShader(kTileRectV3),
+    );
+    c.drawRRect(
+      r.deflate(0.022),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.012
+        ..color = const Color(0x99FFF6D0),
+    );
+  }
 }
 
 /// The glossy sheen over the top of the tile; painted after the symbol.
@@ -405,7 +435,8 @@ class IconV3Box extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = CustomPaint(painter: painter, size: Size.square(size));
-    if (!shimmer || !shimmerAllowed(context)) {
+    // Every logo shines when `logo_mode` is shiny (GranthIconStyle.shimmerEnabled).
+    if (!shimmerAllowed(context)) {
       return SizedBox(width: size, height: size, child: base);
     }
     return SizedBox(
@@ -426,10 +457,17 @@ class _Shimmer extends StatefulWidget {
 
 class _ShimmerState extends State<_Shimmer>
     with SingleTickerProviderStateMixin {
+  static final bool _inTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: GranthIconStyle.shimmerPeriod,
-  )..repeat();
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_inTest || GranthIconStyle.animateInTests) _c.repeat();
+  }
 
   @override
   void dispose() {
@@ -451,26 +489,27 @@ class IconShimmerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final v = t.value / 0.45;
-    if (v >= 1) return;
+    // Continuous diagonal sweep (~2.5 s), same motion as the header mala shine.
+    final v = t.value;
     final s = size.shortestSide;
     canvas.save();
     canvas.translate((size.width - s) / 2, (size.height - s) / 2);
     canvas.scale(s, s);
     canvas.clipPath(_tilePath);
-    final x = -2.2 + 4.4 * Curves.easeInOut.transform(v);
     canvas.drawRect(
       _unit,
       Paint()
         ..shader = LinearGradient(
-          begin: Alignment(x - 1, -1),
-          end: Alignment(x + 1, 1),
-          colors: [
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.30),
-            Colors.white.withValues(alpha: 0),
+          begin: Alignment(-1.6 + 3.2 * v, -1.6 + 3.2 * v),
+          end: Alignment(-0.9 + 3.2 * v, -0.9 + 3.2 * v),
+          colors: const [
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x73FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
           ],
-          stops: const [0.38, 0.5, 0.62],
+          stops: const [0.0, 0.35, 0.5, 0.65, 1.0],
         ).createShader(_unit),
     );
     canvas.restore();

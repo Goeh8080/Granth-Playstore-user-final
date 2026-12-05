@@ -6,6 +6,8 @@ import 'package:granthprabandhan/models/models.dart';
 import 'package:granthprabandhan/services/catalog_store.dart';
 import 'package:granthprabandhan/models/structure.dart';
 import 'package:granthprabandhan/services/shelves.dart';
+import 'package:granthprabandhan/services/content_manifest.dart';
+import 'package:granthprabandhan/services/remote_config.dart';
 import 'package:granthprabandhan/services/storage.dart';
 import 'package:granthprabandhan/services/image_size.dart';
 import 'package:granthprabandhan/state/places.dart';
@@ -44,6 +46,8 @@ Future<void> setUpApp() async {
   Places.forgetLive(); // the search text of a list is remembered in memory for the session
   ImageSizes.I.clear();
   LocalStats.I.debugReset();
+  RemoteConfig.I.debugReset();
+  ContentManifest.I.debugReset();
   LoginGate.enabled = false;
   final store = CatalogStore(connectivity: const Stream.empty());
   CatalogStore.I = store;

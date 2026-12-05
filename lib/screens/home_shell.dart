@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'bhakti_bodh.dart';
+import 'granth_pdfs_page.dart';
 import 'youtube_pramaan.dart';
 import '../widgets/naam_counter.dart';
 import '../widgets/zoom.dart';
@@ -11,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../highlighter/highlighter_launcher.dart';
 import '../services/catalog_store.dart';
+import '../services/content_manifest.dart';
 import '../services/remote_config.dart';
 import 'legal_screen.dart';
 import '../services/file_actions.dart';
@@ -539,7 +541,11 @@ class _Mast extends StatelessWidget {
                         behavior: HitTestBehavior.deferToChild,
                         child: Row(
                           children: [
-                            Hero(tag: 'granth-logo', child: compact ? const MalaShine(size: 36, child: LogoIcon(size: 36)) : const MalaShine(child: LogoIcon())),
+                            Hero(tag: 'granth-logo', child: ListenableBuilder(listenable: ContentManifest.I, builder: (context, _) {
+                              final logo = compact ? const LogoIcon(size: 36) : const LogoIcon();
+                              if (!ContentManifest.I.logoShiny) return logo;
+                              return compact ? const MalaShine(size: 36, child: LogoIcon(size: 36)) : const MalaShine(child: LogoIcon());
+                            })),
                             SizedBox(width: compact ? 8 : 12),
                             Flexible(
                               // One line always (narrow phones, large text): shrinks instead of wrapping.
@@ -848,6 +854,8 @@ class _NavMenu extends StatelessWidget {
     ('calendar-days', 'आज का प्रमाण', '#/today', null),
     // CP10 (Goutam): भक्ति बोध lives only here in the menu (not on the dashboard).
     ('flower-2', 'भक्ति बोध', '', null),
+    // ग्रंथों की PDF — under Bhakti Bodh, Granth-page style list.
+    ('file-text', 'ग्रंथों की PDF', '', null),
     // CP11: YouTube प्रमाण — also menu-only.
     ('youtube', 'YouTube प्रमाण', '', null),
   ];
@@ -901,6 +909,10 @@ class _NavMenu extends StatelessWidget {
           }
           if (it.$1 == 'flower-2') {
             BhaktiBodhPage.open(context);
+            return;
+          }
+          if (it.$1 == 'file-text') {
+            GranthPdfsPage.open(context);
             return;
           }
           if (it.$1 == 'youtube') {

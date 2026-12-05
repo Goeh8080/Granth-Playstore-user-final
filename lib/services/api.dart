@@ -16,6 +16,10 @@ const kShareHosts = {'granthprabandhan.pages.dev', 'granth.grok.me'};
 /// Android application id (t305 rename; was com.wnm.granthprabandhan).
 const kPackageId = 'com.granth.app.user';
 const kPlayStoreUrl = 'https://play.google.com/store/apps/details?id=$kPackageId';
+/// Closed-testing listing — the public Play Store page is not live yet (14-day closed test).
+const kClosedTestingUrl = 'https://play.google.com/apps/testing/$kPackageId';
+/// Bundled app-share target until the admin sets `ui.share_url`.
+const kDefaultAppShareUrl = kClosedTestingUrl;
 
 final RegExp _mediaPath = RegExp(r'^(granths|uploads)/[A-Za-z0-9_.-]+$');
 

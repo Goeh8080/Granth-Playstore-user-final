@@ -9,6 +9,7 @@ import '../models/structure.dart';
 import '../services/catalog_store.dart';
 import '../services/storage.dart';
 import '../services/remote_config.dart';
+import '../services/content_manifest.dart';
 import '../services/media_manifest.dart';
 import '../services/order.dart' show numericCompare;
 import '../services/search.dart';
@@ -196,7 +197,7 @@ class FolderRow extends StatelessWidget {
 Widget folderPic(String target, double size, Widget painted, {String? iconKey}) => ListenableBuilder(
       listenable: MediaManifest.I,
       builder: (context, _) {
-        final l = MediaManifest.I.logoFor(folderPath: target.startsWith('folder:') ? target.substring(7) : target, iconKey: iconKey);
+        final l = ContentManifest.I.logoFor(folderPath: target.startsWith('folder:') ? target.substring(7) : target, iconKey: iconKey);
         return RemoteIcon(imageUrl: l.image, videoUrl: l.video?.url, posterUrl: l.poster, loop: l.video?.loop ?? true, size: size, fallback: painted);
       },
     );

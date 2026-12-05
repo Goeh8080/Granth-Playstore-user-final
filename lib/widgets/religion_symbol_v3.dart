@@ -50,7 +50,7 @@ class ReligionTilePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pic = IconV3Cache.get(('r', name, palette, dark), _record);
+    final pic = IconV3Cache.get(('r', name, palette, dark, GranthIconStyle.pack), _record);
     final s = size.shortestSide;
     canvas.save();
     canvas.translate((size.width - s) / 2, (size.height - s) / 2);

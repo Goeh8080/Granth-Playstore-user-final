@@ -38,6 +38,7 @@ void main() {
     GranthIconStyle.premium = true;
     GranthIconStyle.shimmerEnabled = true;
     GranthIconStyle.religionUsesTone = false;
+    GranthIconStyle.animateInTests = false;
   });
 
   test('the catalogue is 38 folder + 18 religion keys (26 old + 30 new)', () {
@@ -157,6 +158,7 @@ void main() {
   testWidgets('shimmer is off by default: no ticker, no extra layer', (
     t,
   ) async {
+    GranthIconStyle.shimmerEnabled = false;
     await t.pumpWidget(
       _app(
         const Row(
@@ -182,6 +184,7 @@ void main() {
   testWidgets('shimmer: true animates (one controller, isolated layer)', (
     t,
   ) async {
+    GranthIconStyle.animateInTests = true;
     await t.pumpWidget(_app(const GroupIcon('gita', size: 96, shimmer: true)));
     expect(t.hasRunningAnimations, isTrue);
     expect(

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'device_profile.dart';
 import 'native_bridge.dart';
 import 'storage.dart';
 
@@ -13,7 +14,8 @@ class PdfPages {
 
   static Future<int> count(String pdfPath) async => await NativeBridge.pdfPageCount(pdfPath) ?? 0;
 
-  static Future<File?> render(String pdfPath, String bookFile, int page, {int maxSide = 1600, bool asCover = false}) async {
+  static Future<File?> render(String pdfPath, String bookFile, int page, {int? maxSide, bool asCover = false}) async {
+    maxSide ??= asCover ? 400 : DeviceProfile.I.ebookMaxSide;
     final out = asCover ? coverFile(bookFile) : pageFile(bookFile, page);
     if (out.existsSync() && out.lengthSync() > 800) return out;
     out.parent.createSync(recursive: true);

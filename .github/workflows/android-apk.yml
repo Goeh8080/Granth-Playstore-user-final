@@ -141,11 +141,19 @@ jobs:
           AAB=dist/granth.aab
           fail(){ echo "::error::$1"; exit 1; }
           # 1) Signed with the Satlok key
-          jarsigner -verify "$AAB" | grep -q "jar verified" || fail "AAB jarsigner -verify failed"
-          echo "jarsigner: jar verified"
-          keytool -printcert -jarfile "$AAB" | tr -d ':' | tr 'A-Z' 'a-z' | grep -q "sha256 $EXPECTED_SHA256" \
-            || fail "AAB certificate SHA-256 mismatch"
-          echo "AAB cert SHA-256 matches $EXPECTED_SHA256"
+          # Capture first: `set -o pipefail` + `grep -q` used to SIGPIPE `tr` after a
+          # successful match (`tr: write error: Broken pipe`) and report a false SHA-256 mismatch.
+          js="$(jarsigner -verify "$AAB" 2>&1)"
+          case "$js" in
+            *"jar verified"*) echo "jarsigner: jar verified" ;;
+            *) fail "AAB jarsigner -verify failed" ;;
+          esac
+          cert="$(keytool -printcert -jarfile "$AAB")"
+          norm="$(printf '%s\n' "$cert" | tr -d ':' | tr 'A-Z' 'a-z')"
+          case "$norm" in
+            *"sha256 $EXPECTED_SHA256"*) echo "AAB cert SHA-256 matches $EXPECTED_SHA256" ;;
+            *) fail "AAB certificate SHA-256 mismatch" ;;
+          esac
           # Merged manifest via bundletool
           curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
           java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$AAB" > "$RUNNER_TEMP/manifest.xml"
@@ -293,7 +301,14 @@ jobs:
       - name: iOS platform folder (committed; created only if missing)
         run: |
           [ -d ios ] || flutter create --platforms=ios --org com.granth.app --project-name granthprabandhan .
-      - run: flutter pub get
+      - name: CocoaPods after pub get (SPM off; Firebase vs Google Sign-In)
+        run: |
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+          # Generated.xcconfig (from pub get) is required by the Podfile.
+          cd ios
+          pod repo update
+          pod install --repo-update
       - name: Build iOS (release, no codesign)
         run: flutter build ios --release --no-codesign
       - name: Package unsigned IPA

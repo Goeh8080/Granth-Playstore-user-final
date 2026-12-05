@@ -43,6 +43,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Keep CocoaPods: SPM cannot resolve firebase-ios-sdk 13.x (gtm-session-fetcher 4+)
+  # against GoogleSignIn-iOS 9.x (fetcher 3.x). The committed Podfile is custom.
+  config:
+    enable-swift-package-manager: false
   assets:
     - assets/icons/
     - assets/structure/structure.json

@@ -53,6 +53,7 @@ flutter:
     - assets/brand/aarti/
     - assets/brand/ebook/covers/
     - assets/brand/ebook/reader/
+    - assets/brand/counter/
   shaders:
     - shaders/page_curl.frag
   fonts:

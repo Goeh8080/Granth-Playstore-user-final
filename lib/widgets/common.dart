@@ -701,9 +701,12 @@ class LogoIcon extends StatelessWidget {
 /// A cheap diagonal light sweep over the header mala (~2.5 s loop) with a soft glow.
 /// Tickers pause automatically when this is offstage or [TickerMode] is off.
 class MalaShine extends StatefulWidget {
-  const MalaShine({super.key, required this.child, this.size = 48});
+  const MalaShine({super.key, required this.child, this.size = 48, this.borderRadius, this.shineKey});
   final Widget child;
   final double size;
+  final BorderRadius? borderRadius;
+  /// When null, the header mala keeps its existing [ValueKey].
+  final String? shineKey;
   @override
   State<MalaShine> createState() => _MalaShineState();
 }
@@ -727,7 +730,7 @@ class _MalaShineState extends State<MalaShine> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(widget.size / 4);
+    final r = widget.borderRadius ?? BorderRadius.circular(widget.size / 4);
     return AnimatedBuilder(
       animation: _c,
       child: widget.child,
@@ -735,7 +738,7 @@ class _MalaShineState extends State<MalaShine> with SingleTickerProviderStateMix
         final t = _c.value;
         final glow = (1 - (t - 0.5).abs() * 2).clamp(0.0, 1.0);
         return KeyedSubtree(
-          key: const ValueKey('header-mala-logo'),
+          key: ValueKey(widget.shineKey ?? 'header-mala-logo'),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: r,

@@ -1,32 +1,43 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/admin_media.dart';
+import '../services/content_manifest.dart';
 import '../services/storage.dart';
 import '../theme/colors.dart';
 import 'common.dart';
-import 'overlays.dart';
 
-/// CP8 (Goutam): the counter of the Sant Rampal Ji Maharaj app — a tally counter in the top
-/// bar, left of settings. Big red button counts (with a click), the small one resets (asks
-/// first); the count survives closing the app. Two looks (Goutam): the original DARK one
-/// exactly as in the SRJM app and our LIGHT one; a switch on the counter screen changes it
-/// and is remembered.
-const kCounterIcon = 'assets/brand/counter_light.png';
-const kCounterIconDark = 'assets/brand/counter_dark.png';
-
+/// Persistent naam / jaap counter. The count survives closing the app.
 class NaamCounter extends ChangeNotifier {
   NaamCounter._();
   static final NaamCounter I = NaamCounter._();
   static const kKey = 'naam-counter';
   static const kThemeKey = 'naam-counter-theme';
+  static const kSoundKey = 'naam-counter-sound';
 
   int get count => Store.I.getInt(kKey) ?? 0;
 
-  /// The SRJM original (black) look; default is our light one.
+  /// Legacy store flag (kept so older installs are not rewritten). The page itself
+  /// follows the app theme, or `counter.theme` from remote config.
   bool get dark => Store.I.getString(kThemeKey) == 'dark';
 
   Future<void> setDark(bool v) async {
     await Store.I.setString(kThemeKey, v ? 'dark' : 'light');
+    notifyListeners();
+  }
+
+  bool get soundOn {
+    final v = Store.I.getString(kSoundKey);
+    if (v == 'on') return true;
+    if (v == 'off') return false;
+    return true;
+  }
+
+  Future<void> setSound(bool v) async {
+    await Store.I.setString(kSoundKey, v ? 'on' : 'off');
     notifyListeners();
   }
 
@@ -41,7 +52,16 @@ class NaamCounter extends ChangeNotifier {
   }
 }
 
-/// The top-bar button (SRJM's light counter icon).
+/// Whether the counter page should use the dark (reference) look.
+bool counterPageIsDark(BuildContext context) {
+  final mode = ContentManifest.I.counterTheme;
+  if (mode == 'dark') return true;
+  if (mode == 'light') return false;
+  return Theme.of(context).brightness == Brightness.dark;
+}
+
+/// Top-bar entry, styled exactly like the Settings [_MastBtn] (44/38, white 8 %
+/// fill, gold 45 % border, 12 radius) with a redesigned gold counter mark.
 class CounterMastButton extends StatelessWidget {
   const CounterMastButton({super.key, this.size = 44});
   final double size;
@@ -53,229 +73,307 @@ class CounterMastButton extends StatelessWidget {
           key: const ValueKey('mast-counter'),
           onTap: () => openCounter(context),
           scale: 0.9,
-          child: ListenableBuilder(
-            listenable: NaamCounter.I,
-            builder: (context, _) {
-              final dark = NaamCounter.I.dark;
-              return Container(
-                width: size,
-                height: size,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: dark ? Colors.black : Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: GColors.gold.withValues(alpha: 0.7)),
-                ),
-                child: Image.asset(dark ? kCounterIconDark : kCounterIcon, width: size * (dark ? 0.8 : 0.62), height: size * (dark ? 0.8 : 0.62), filterQuality: FilterQuality.medium),
-              );
-            },
+          child: Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+            ),
+            child: const CounterLogo(size: 20, color: GColors.goldLight),
           ),
         ),
       );
 }
 
-Future<void> openCounter(BuildContext context) => showPop<void>(context, (ctx) => const _CounterSheet());
+/// Compact redesigned counter logo (mechanical tally: display + button).
+class CounterLogo extends StatelessWidget {
+  const CounterLogo({super.key, this.size = 20, this.color = GColors.goldLight});
+  final double size;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _CounterLogoPainter(color));
+}
 
-class _CounterSheet extends StatelessWidget {
-  const _CounterSheet();
-
-  Future<void> _reset(BuildContext context) async {
-    final ok = await showPop<bool>(
-      context,
-      (ctx) => SheetCard(key: const ValueKey('counter-reset-confirm'), children: [
-        Text('काउंटर रीसेट करें?', style: GText.sans(size: 17, weight: FontWeight.w700, color: GColors.maroon)),
-        const SizedBox(height: 8),
-        Text('गिनती ${NaamCounter.I.count} से 0 हो जाएगी।', style: GText.sans(size: 14, color: GColors.brown)),
-        const SizedBox(height: 14),
-        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('रद्द करें')),
-          const SizedBox(width: 6),
-          FilledButton(
-            key: const ValueKey('counter-reset-yes'),
-            style: FilledButton.styleFrom(backgroundColor: GColors.maroon),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('रीसेट'),
-          ),
-        ]),
-      ]),
-    );
-    if (ok == true) {
-      await NaamCounter.I.reset();
-      HapticFeedback.mediumImpact();
-    }
+class _CounterLogoPainter extends CustomPainter {
+  const _CounterLogoPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s.shortestSide * 0.09
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = color.withValues(alpha: 0.18);
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(s.width * 0.12, s.height * 0.08, s.width * 0.76, s.height * 0.84), Radius.circular(s.width * 0.16));
+    c.drawRRect(body, fill);
+    c.drawRRect(body, p);
+    final window = RRect.fromRectAndRadius(Rect.fromLTWH(s.width * 0.26, s.height * 0.18, s.width * 0.48, s.height * 0.34), Radius.circular(s.width * 0.08));
+    c.drawRRect(window, Paint()..color = color.withValues(alpha: 0.22));
+    c.drawRRect(window, p);
+    // count mark
+    c.drawLine(Offset(s.width * 0.40, s.height * 0.28), Offset(s.width * 0.40, s.height * 0.42), p);
+    c.drawLine(Offset(s.width * 0.52, s.height * 0.28), Offset(s.width * 0.52, s.height * 0.42), p);
+    c.drawLine(Offset(s.width * 0.64, s.height * 0.28), Offset(s.width * 0.64, s.height * 0.42), p);
+    // click button
+    final r = s.shortestSide * 0.13;
+    final o = Offset(s.width * 0.50, s.height * 0.68);
+    c.drawCircle(o, r, Paint()..color = color.withValues(alpha: 0.35));
+    c.drawCircle(o, r, p);
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: NaamCounter.I,
-        builder: (context, _) {
-          final dark = NaamCounter.I.dark;
-          final fg = dark ? Colors.white : GColors.maroon;
-          final sub = dark ? Colors.white70 : GColors.muted;
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Material(
-                key: const ValueKey('counter-sheet'),
-                color: dark ? Colors.black : GColors.paper,
-                elevation: 16,
-                borderRadius: BorderRadius.circular(22),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 10, 22),
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Row(children: [
-                      Image.asset(dark ? kCounterIconDark : kCounterIcon, width: 30, height: 30),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text('काउंटर', style: GText.sans(size: 19, weight: FontWeight.w800, color: fg))),
-                      IconButton(key: const ValueKey('counter-close'), onPressed: () => Navigator.pop(context), icon: GIcon('x', size: 20, color: dark ? Colors.white : GColors.brown)),
-                    ]),
-                    const SizedBox(height: 4),
-                    // Goutam: both looks, switchable right here (remembered).
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: SegmentedButton<bool>(
-                        key: const ValueKey('counter-theme'),
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          backgroundColor: dark ? const Color(0xFF1C1C1C) : Colors.white,
-                          foregroundColor: dark ? Colors.white70 : GColors.brown,
-                          selectedBackgroundColor: dark ? Colors.white : GColors.maroon,
-                          selectedForegroundColor: dark ? Colors.black : Colors.white,
-                          side: BorderSide(color: dark ? Colors.white24 : GColors.creamDark),
-                        ),
-                        segments: const [
-                          ButtonSegment(value: true, label: Text('डार्क (मूल)', key: ValueKey('counter-theme-dark'))),
-                          ButtonSegment(value: false, label: Text('लाइट', key: ValueKey('counter-theme-light'))),
-                        ],
-                        selected: {dark},
-                        onSelectionChanged: (s) => NaamCounter.I.setDark(s.first),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text('लाल बटन दबाकर गिनें · छोटा बटन रीसेट', style: GText.sans(size: 12.5, color: sub)),
-                    const SizedBox(height: 16),
-                    Center(
-                      child: _Device(
-                        dark: dark,
-                        count: NaamCounter.I.count,
-                        onCount: () {
-                          HapticFeedback.lightImpact();
-                          SystemSound.play(SystemSoundType.click);
-                          NaamCounter.I.add();
-                        },
-                        onReset: () => _reset(context),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          );
-        },
-      );
+  bool shouldRepaint(covariant _CounterLogoPainter old) => old.color != color;
 }
 
-/// The tally counter: the display, the big red button and the small reset button. DARK =
-/// the SRJM original (black body, white rim); LIGHT = white body, dark rim.
-class _Device extends StatelessWidget {
-  const _Device({required this.dark, required this.count, required this.onCount, required this.onReset});
-  final bool dark;
-  final int count;
-  final VoidCallback onCount;
-  final VoidCallback onReset;
+Future<void> openCounter(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CounterPage()));
+
+/// Full-page counter: dark look is a 100 % copy of the reference; light look uses a
+/// peach-and-white field, a shining gold frame, and gold-rimmed pills.
+class CounterPage extends StatelessWidget {
+  const CounterPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const w = 230.0, h = 300.0;
-    final body = dark ? Colors.black : Colors.white;
-    final rim = dark ? Colors.white : const Color(0xFF151515);
-    final screen = dark ? Colors.black : const Color(0xFFF3F1EA);
-    return SizedBox(
-      width: w,
-      height: h,
-      child: Stack(children: [
-        Positioned.fill(
-          child: Container(
+    return ListenableBuilder(
+      listenable: Listenable.merge([NaamCounter.I, ContentManifest.I]),
+      builder: (context, _) {
+        final dark = counterPageIsDark(context);
+        return Scaffold(
+          key: const ValueKey('counter-page'),
+          backgroundColor: dark ? const Color(0xFF0B0B0D) : const Color(0xFFFFF6EC),
+          body: DecoratedBox(
             decoration: BoxDecoration(
-              color: body,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(70), bottom: Radius.circular(100)),
-              border: Border.all(color: rim, width: 12),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 18, offset: const Offset(0, 8))],
+              gradient: dark
+                  ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF141416), Color(0xFF0B0B0D)])
+                  : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFBF6), Color(0xFFF8D7C0), Color(0xFFFFF3E8)]),
             ),
-          ),
-        ),
-        // display
-        Positioned(
-          left: 34,
-          right: 34,
-          top: 40,
-          height: 78,
-          child: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: screen,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: rim, width: 7),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 120),
-                transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
-                child: Text(
-                  '$count',
-                  key: ValueKey('counter-value-$count'),
-                  style: TextStyle(fontFamily: 'monospace', fontSize: 40, fontWeight: FontWeight.w800, color: rim, letterSpacing: 2, fontFeatures: const [FontFeature.tabularFigures()]),
+            child: SafeArea(
+              child: Column(children: [
+                _TopBar(dark: dark),
+                Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: _Frame(dark: dark))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
+                  child: _CounterPill(dark: dark, onTap: () => _tick(dark)),
                 ),
-              ),
+              ]),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  static Future<void> _tick(bool dark) async {
+    if (NaamCounter.I.soundOn) SystemSound.play(SystemSoundType.click);
+    HapticFeedback.lightImpact();
+    await NaamCounter.I.add();
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.dark});
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = dark ? Colors.white : GColors.maroon;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      child: Row(children: [
+        IconButton(
+          key: const ValueKey('counter-reset'),
+          tooltip: 'रीसेट',
+          onPressed: () async {
+            await NaamCounter.I.reset();
+            HapticFeedback.mediumImpact();
+          },
+          icon: Icon(Icons.replay, color: icon, size: 26),
         ),
-        // small reset button
-        Positioned(
-          right: 40,
-          top: 140,
-          child: Semantics(
-            button: true,
-            label: 'रीसेट',
-            child: Pressable(
-              key: const ValueKey('counter-reset'),
-              onTap: onReset,
-              scale: 0.85,
-              child: Container(width: 30, height: 30, decoration: BoxDecoration(color: rim, shape: BoxShape.circle)),
-            ),
-          ),
-        ),
-        // big red button
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 160,
-          child: Center(
-            child: Semantics(
-              button: true,
-              label: 'गिनें',
-              child: Pressable(
-                key: const ValueKey('counter-add'),
-                onTap: onCount,
-                scale: 0.92,
-                child: Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF9A0000),
-                    border: Border.all(color: rim, width: 4),
-                    gradient: const RadialGradient(center: Alignment(-0.3, -0.4), colors: [Color(0xFFC81E1E), Color(0xFF8A0000)]),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4))],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        Expanded(child: Center(child: _CountPill(dark: dark, count: NaamCounter.I.count))),
+        IconButton(
+          key: const ValueKey('counter-sound'),
+          tooltip: NaamCounter.I.soundOn ? 'ध्वनि बंद' : 'ध्वनि चालू',
+          onPressed: () => NaamCounter.I.setSound(!NaamCounter.I.soundOn),
+          icon: Icon(NaamCounter.I.soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: icon, size: 26),
         ),
       ]),
     );
+  }
+}
+
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.dark, required this.count});
+  final bool dark;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = dark ? const Color(0xFFC5C5C8) : GColors.gold;
+    final fill = dark ? Colors.black : const Color(0xFFFFFBF6);
+    final fg = dark ? Colors.white : GColors.maroon;
+    return Container(
+      key: const ValueKey('counter-count'),
+      constraints: const BoxConstraints(minWidth: 168, minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border, width: dark ? 2.2 : 2.0),
+        boxShadow: dark
+            ? [const BoxShadow(color: Color(0x55FFFFFF), blurRadius: 0.5)]
+            : [BoxShadow(color: GColors.gold.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2))],
+      ),
+      alignment: Alignment.center,
+      child: Text('$count', style: TextStyle(color: fg, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 1, decoration: TextDecoration.none)),
+    );
+  }
+}
+
+class _CounterPill extends StatelessWidget {
+  const _CounterPill({required this.dark, required this.onTap});
+  final bool dark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = dark ? const Color(0xFFC5C5C8) : GColors.gold;
+    final fill = dark ? Colors.black : const Color(0xFFFFFBF6);
+    final fg = dark ? Colors.white : GColors.maroon;
+    return Pressable(
+      key: const ValueKey('counter-add'),
+      onTap: onTap,
+      scale: 0.97,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 200, minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 12),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: border, width: dark ? 2.2 : 2.0),
+          boxShadow: dark ? null : [BoxShadow(color: GColors.gold.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 3))],
+        ),
+        alignment: Alignment.center,
+        child: Text('Counter', style: TextStyle(color: fg, fontSize: 20, fontWeight: FontWeight.w600, decoration: TextDecoration.none)),
+      ),
+    );
+  }
+}
+
+class _Frame extends StatelessWidget {
+  const _Frame({required this.dark});
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = dark ? const Color(0xFFD0D0D4) : GColors.gold;
+    final fill = dark ? const Color(0xFF1A1A1D) : const Color(0xFFFFF8F0);
+    final panel = DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(6),
+        gradient: dark
+            ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2A2A2E), Color(0xFF161618), Color(0xFF242428)])
+            : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFBF7), Color(0xFFFBE6D4)]),
+        border: Border.all(color: border, width: 1.6),
+      ),
+      child: Stack(children: [
+        const Positioned.fill(child: _Corners()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+          child: Column(children: [
+            const Expanded(flex: 5, child: Center(child: _HeroPhoto())),
+            const SizedBox(height: 8),
+            const Expanded(flex: 3, child: _DeityRow(start: 0)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: border.withValues(alpha: 0.7), width: 1))),
+                child: const SizedBox(width: double.infinity, height: 1),
+              ),
+            ),
+            const Expanded(flex: 3, child: _DeityRow(start: 3)),
+          ]),
+        ),
+      ]),
+    );
+    if (dark) return panel;
+    return MalaShine(size: 400, borderRadius: BorderRadius.circular(6), shineKey: 'counter-frame-shine', child: panel);
+  }
+}
+
+class _Corners extends StatelessWidget {
+  const _Corners();
+  @override
+  Widget build(BuildContext context) {
+    final dark = counterPageIsDark(context);
+    Widget corner({bool fx = false, bool fy = false}) {
+      Widget im = Image.asset(kBundledCounterCorner, width: 78, height: 54, fit: BoxFit.contain, color: dark ? const Color(0xFFE8E8EA) : GColors.goldLight, colorBlendMode: BlendMode.srcATop, filterQuality: FilterQuality.medium);
+      if (fx || fy) im = Transform(alignment: Alignment.center, transform: Matrix4.diagonal3Values(fx ? -1.0 : 1.0, fy ? -1.0 : 1.0, 1), child: im);
+      return im;
+    }
+    return Stack(children: [
+      Positioned(top: 2, left: 2, child: corner()),
+      Positioned(top: 2, right: 2, child: corner(fx: true)),
+      Positioned(bottom: 2, left: 2, child: corner(fy: true)),
+      Positioned(bottom: 2, right: 2, child: corner(fx: true, fy: true)),
+    ]);
+  }
+}
+
+class _HeroPhoto extends StatelessWidget {
+  const _HeroPhoto();
+  @override
+  Widget build(BuildContext context) {
+    final url = ContentManifest.I.counterHeroUrl;
+    return AspectRatio(
+      aspectRatio: 1,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: _CfgImg(url: url, asset: kBundledCounterHero, fit: BoxFit.contain),
+      ),
+    );
+  }
+}
+
+class _DeityRow extends StatelessWidget {
+  const _DeityRow({required this.start});
+  final int start;
+  @override
+  Widget build(BuildContext context) {
+    final all = ContentManifest.I.counterDeities;
+    final row = <CounterDeityCfg>[];
+    for (var i = start; i < start + 3; i++) {
+      row.add(i < all.length ? all[i] : kBundledCounterDeities[i.clamp(0, kBundledCounterDeities.length - 1)]);
+    }
+    return Row(children: [
+      for (final d in row)
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: _CfgImg(url: d.url, asset: d.asset, fit: BoxFit.contain),
+          ),
+        ),
+    ]);
+  }
+}
+
+class _CfgImg extends StatelessWidget {
+  const _CfgImg({this.url, required this.asset, this.fit = BoxFit.contain});
+  final String? url;
+  final String asset;
+  final BoxFit fit;
+
+  static final bool _inTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Image.asset(asset, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true);
+    if (_inTest || url == null || url!.isEmpty) return fallback;
+    return Image.network(url!, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback);
   }
 }

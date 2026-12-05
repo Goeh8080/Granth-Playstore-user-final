@@ -196,7 +196,7 @@ class FolderRow extends StatelessWidget {
 /// t430 contract: `folder:<path>` wins, else `key:<icon key>` ([iconKey], the folder's own
 /// icon), else the painted icon. Folder / icon videos loop (muted) unless `loop: false`.
 Widget folderPic(String target, double size, Widget painted, {String? iconKey}) => ListenableBuilder(
-      listenable: MediaManifest.I,
+      listenable: Listenable.merge([MediaManifest.I, ContentManifest.I]),
       builder: (context, _) {
         final l = ContentManifest.I.logoFor(folderPath: target.startsWith('folder:') ? target.substring(7) : target, iconKey: iconKey);
         return RemoteIcon(imageUrl: l.image, videoUrl: l.video?.url, posterUrl: l.poster, loop: l.video?.loop ?? true, size: size, fallback: painted);

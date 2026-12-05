@@ -414,6 +414,7 @@ class _NetImageState extends State<_NetImage> {
 
   void _load() {
     final url = widget.url;
+    if (url.startsWith('assets/')) return;
     _f = MediaCache.I.readySync(url);
     if (_f != null) return;
     MediaCache.I.get(url).then((f) {
@@ -423,9 +424,23 @@ class _NetImageState extends State<_NetImage> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.size;
+    if (widget.url.startsWith('assets/')) {
+      return SizedBox.square(
+        dimension: s,
+        child: Image.asset(
+          widget.url,
+          width: s,
+          height: s,
+          fit: BoxFit.contain,
+          cacheWidth: (s * MediaQuery.devicePixelRatioOf(context)).round().clamp(32, 1024).toInt(),
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => widget.fallback,
+        ),
+      );
+    }
     final f = _f;
     if (f == null) return widget.fallback;
-    final s = widget.size;
     final Widget pic = f.path.endsWith('.svg')
         ? SvgPicture.file(f, width: s, height: s, fit: BoxFit.contain, placeholderBuilder: (_) => widget.fallback)
         : Image.file(

@@ -38,7 +38,7 @@ abstract final class GranthIconStyle {
   /// One continuous diagonal sweep (matches the header mala shine).
   static Duration shimmerPeriod = const Duration(milliseconds: 2500);
 
-  /// `default` (current tiles) or `gold_rim` (pack icons / drawn gold rim fallback).
+  /// `default` (current tiles) or `gold_rim` (bundled pack icons / drawn gold rim fallback).
   static String pack = 'default';
   static bool get glossy => pack == 'gold_rim';
 
@@ -414,15 +414,36 @@ abstract final class IconV3Cache {
 // ---- the widget frame ----------------------------------------------------------------------
 
 /// Sizes an icon painter and, only when asked and allowed, lays the shimmer over it.
+
+/// Bundled gold-rim tiles, cropped from Goutam's Dec 5 logo pack sheet.
+/// Used when `pack == gold_rim` and the server `pack_icons` list is empty.
+const kBundledGoldRimDir = 'assets/brand/logo_pack/gold_rim';
+const kBundledGoldRimKeys = {
+  'om', 'crescent', 'khanda', 'cross', 'dharma', 'surya', 'shikhar', 'kamal', 'vriksh', 'misc', 'ved',
+};
+const kGoldRimKeyAlias = {
+  'books': 'ved',
+};
+
+/// Asset path for a bundled gold-rim tile, or null if this key is not in the pack.
+String? bundledGoldRimAsset(String? key) {
+  if (key == null || key.isEmpty) return null;
+  final k = kGoldRimKeyAlias[key] ?? key;
+  if (!kBundledGoldRimKeys.contains(k)) return null;
+  return '$kBundledGoldRimDir/$k.png';
+}
+
 class IconV3Box extends StatelessWidget {
   const IconV3Box({
     super.key,
     required this.size,
     required this.painter,
+    this.asset,
     this.shimmer = false,
   });
   final double size;
   final CustomPainter painter;
+  final String? asset;
   final bool shimmer;
 
   /// True when this context lets an icon shimmer.
@@ -434,7 +455,19 @@ class IconV3Box extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = CustomPaint(painter: painter, size: Size.square(size));
+    Widget base = CustomPaint(painter: painter, size: Size.square(size));
+    final a = asset;
+    if (a != null && a.isNotEmpty) {
+      base = Image.asset(
+        a,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(32, 1024).toInt(),
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => CustomPaint(painter: painter, size: Size.square(size)),
+      );
+    }
     // Every logo shines (GranthIconStyle.shimmerEnabled is always on; Counter is the exception).
     if (!shimmerAllowed(context)) {
       return SizedBox(width: size, height: size, child: base);

@@ -24,6 +24,7 @@ extension _ReligionSymbolV3 on ReligionSymbol {
   Widget _v3Build(BuildContext context) => IconV3Box(
     size: size,
     shimmer: shimmer,
+    asset: GranthIconStyle.glossy ? bundledGoldRimAsset(name) : null,
     painter: ReligionTilePainter(
       name,
       palette: religionPaletteV3(name, tone),

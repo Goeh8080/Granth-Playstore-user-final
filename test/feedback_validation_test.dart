@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -108,7 +109,45 @@ void main() {
   test('feedbackEndpoint uses the agreed Worker path', () {
     expect(feedbackEndpoint(), 'https://granth-admin.vedpuran8090.workers.dev/feedback');
   });
+
+  test('name is optional; message and rating are required and length-capped', () async {
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: '', rating: 5, appVersion: '1.0.0+2'), 'कृपया अपना संदेश लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'x' * 2001, rating: 5, appVersion: '1.0.0+2'), 'संदेश 2000 अक्षरों से छोटा लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: 'n' * 81, message: 'ok', rating: 5, appVersion: '1.0.0+2'), 'नाम 80 अक्षरों से छोटा लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'ok', rating: 0, appVersion: '1.0.0+2'), 'कृपया 1 से 5 तक रेटिंग दें');
+  });
+
+  test('maps live Worker error codes to Hindi; no 401', () {
+    expect(feedbackErrorMessage(status: 415, body: {'error': 'unsupported_image'}), 'केवल PNG या JPEG फ़ोटो भेजें');
+    expect(feedbackErrorMessage(status: 413, body: {'error': 'image_too_large'}), 'फ़ोटो 5 MB से छोटी होनी चाहिए');
+    expect(feedbackErrorMessage(status: 413, body: {'error': 'too_large'}), 'फ़ाइल बहुत बड़ी है — ड्राफ़्ट सुरक्षित है');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'missing_message'}), 'कृपया अपना संदेश लिखें');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'message_too_long'}), 'संदेश 2000 अक्षरों से छोटा लिखें');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'name_too_long'}), 'नाम 80 अक्षरों से छोटा लिखें');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'bad_rating'}), 'कृपया 1 से 5 तक रेटिंग दें');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'bad_field'}), 'कुछ जानकारी गलत है — जाँच कर फिर भेजें');
+    expect(feedbackErrorMessage(status: 422, body: {'error': 'bad_image'}), 'फ़ोटो सही नहीं है — PNG या JPEG चुनें');
+    expect(feedbackErrorMessage(status: 429, body: {'error': 'rate_limited'}, retryAfter: '120'), contains('मिनट'));
+    expect(feedbackErrorMessage(status: 400, body: {'error': 'bad_form'}), 'फ़ॉर्म पूरा नहीं भरा जा सका — फिर कोशिश करें');
+    expect(feedbackErrorMessage(status: 503, body: {'error': 'migration_pending'}), contains('तैयार नहीं'));
+    expect(feedbackErrorMessage(status: 503, body: {'error': 'r2_unavailable'}), contains('फ़ोटो अभी सहेजी नहीं'));
+    expect(feedbackErrorMessage(status: 401, body: {'error': 'unauthorized'}), 'भेज नहीं सके (त्रुटि 401) — ड्राफ़्ट सुरक्षित है');
+  });
+
+  test('optional name is omitted and 201 is treated as success', () async {
+    final adapter = _StatusAdapter(201, '{"ok":true,"id":"t1","has_image":false,"uid_verified":false}');
+    final client = FeedbackClient(dio: Dio()..httpClientAdapter = adapter, base: 'https://example.test');
+    await client.saveDraft(const FeedbackDraft(message: 'टेस्ट सुझाव', rating: 5));
+    final err = await client.submit(name: '', message: 'टेस्ट सुझाव', rating: 5, appVersion: '1.0.0+2');
+    expect(err, isNull);
+    expect(adapter.lastFields.containsKey('name'), isFalse);
+    expect(adapter.lastFields['message'], 'टेस्ट सुझाव');
+    expect(adapter.lastFields['rating'], '5');
+    expect(adapter.lastFields['app_version'], '1.0.0+2');
+    expect(client.loadDraft().isEmpty, isTrue);
+  });
 }
+
 
 class _FailAdapter implements HttpClientAdapter {
   @override
@@ -118,4 +157,43 @@ class _FailAdapter implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     throw DioException(requestOptions: options, type: DioExceptionType.connectionError, message: 'down');
   }
+}
+
+class _StatusAdapter implements HttpClientAdapter {
+  _StatusAdapter(this.status, this.body);
+  final int status;
+  final String body;
+  final Map<String, String> lastFields = {};
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (requestStream != null) {
+      final chunks = <int>[];
+      await for (final c in requestStream) {
+        chunks.addAll(c);
+      }
+      lastFields.addAll(_parseMultipartText(utf8.decode(chunks)));
+    }
+    return ResponseBody.fromString(body, status, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+}
+
+Map<String, String> _parseMultipartText(String raw) {
+  final out = <String, String>{};
+  final blocks = raw.split(RegExp(r'\r?\n--'));
+  for (final block in blocks) {
+    final nameMatch = RegExp(r'name="([^"]+)"').firstMatch(block);
+    if (nameMatch == null) continue;
+    final name = nameMatch.group(1)!;
+    if (name == 'image') continue;
+    final split = block.split(RegExp(r'\r?\n\r?\n'));
+    if (split.length < 2) continue;
+    out[name] = split.sublist(1).join('\n').trim();
+  }
+  return out;
 }

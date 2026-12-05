@@ -6,10 +6,12 @@
 /// not deployed yet, so the fallback must always work.
 ///
 /// Contract: schema 1, ETag / 304, Cache-Control max-age 300.
-/// `sections.logo.pack` is `default` (current logos) or `gold_rim` (new pack);
-/// missing → `default`. `sections.logo.mode` is ignored. Shine is always on,
-/// except on the Counter page. Pack `gold_rim` uses `pack_icons` URLs, then the
-/// existing media manifest, then the bundled vector (with a drawn gold rim).
+/// Logo pack: `sections.logo.settings.pack` is `default` or `gold_rim`
+/// (fallback: `sections.logo.pack`). Missing → `default`. `sections.logo.mode`
+/// is ignored. Shine is always on, except on the Counter page.
+/// Pack `gold_rim` uses `pack_icons` URLs when present, else the bundled
+/// gold_rim tiles (the server list is empty today), else the media manifest,
+/// else the painted vector with a drawn gold rim.
 library;
 
 import 'dart:async';
@@ -248,8 +250,8 @@ ParsedContent? parseContentManifest(Object? raw) {
   var hasLogo = logo != null;
   if (logo != null) {
     final s = _map(logo['settings']) ?? const {};
-    // sections.logo.pack (confirmed); settings.pack is a tolerant fallback. mode is ignored.
-    logoPack = parseLogoPack(logo['pack'] ?? s['pack']) ?? 'default';
+    // sections.logo.settings.pack wins; sections.logo.pack is the fallback. mode is ignored.
+    logoPack = parseLogoPack(s['pack'] ?? logo['pack']) ?? 'default';
     final icons = logo['pack_icons'];
     if (icons is List) {
       for (final e in icons) {
@@ -400,6 +402,10 @@ class ContentManifest extends ChangeNotifier {
     final gold = packIconUrl(folderPath: folderPath, iconKey: iconKey);
     final base = MediaManifest.I.logoFor(folderPath: folderPath, iconKey: iconKey);
     if (gold != null) return (image: gold, video: base.video, poster: base.poster ?? gold);
+    if (current.logoGoldRim) {
+      final asset = bundledGoldRimAsset(iconKey);
+      if (asset != null) return (image: asset, video: base.video, poster: base.poster ?? asset);
+    }
     return base;
   }
 

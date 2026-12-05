@@ -15,7 +15,12 @@ import 'storage.dart';
 /// `/workspace/chatgpt-relay/dec5_feedback_contract.md`.
 const kFeedbackMaxBytes = 5 * 1024 * 1024;
 const kFeedbackMaxSide = 1920;
+const kFeedbackMaxMessage = 2000;
+const kFeedbackMaxName = 80;
+const kFeedbackMaxVersion = 32;
 const kFeedbackEndpointPath = '/feedback';
+final _appVersionRe = RegExp(r'^[0-9A-Za-z._+-]{1,32}$');
+final _uidRe = RegExp(r'^[A-Za-z0-9_:.-]{1,128}$');
 
 String feedbackEndpoint([String? base]) {
   final b = (base ?? kAdminBase).replaceAll(RegExp(r'/+$'), '');
@@ -119,6 +124,73 @@ class FeedbackDraft {
   }
 }
 
+
+/// Map a live Worker status + `{error}` body to a short Hindi message.
+/// No 401: a missing or bad Bearer token is not rejected.
+String feedbackErrorMessage({int? status, Object? body, String? retryAfter}) {
+  String? code;
+  if (body is Map) {
+    final e = body['error'] ?? body['code'] ?? body['reason'];
+    if (e is String && e.trim().isNotEmpty) code = e.trim();
+  } else if (body is String && body.trim().isNotEmpty) {
+    try {
+      final d = jsonDecode(body);
+      if (d is Map) {
+        final e = d['error'] ?? d['code'] ?? d['reason'];
+        if (e is String && e.trim().isNotEmpty) code = e.trim();
+      }
+    } catch (_) {}
+  }
+  String wait() {
+    final raw = retryAfter?.trim() ?? '';
+    final secs = int.tryParse(raw);
+    if (secs != null && secs > 0) {
+      if (secs >= 60) {
+        final m = (secs / 60).ceil();
+        return 'कृपया $m मिनट बाद फिर कोशिश करें — ड्राफ़्ट सुरक्षित है';
+      }
+      return 'कृपया $secs सेकंड बाद फिर कोशिश करें — ड्राफ़्ट सुरक्षित है';
+    }
+    return 'बहुत बार भेजा गया है — थोड़ी देर बाद फिर कोशिश करें। ड्राफ़्ट सुरक्षित है';
+  }
+  switch (code) {
+    case 'unsupported_image':
+      return 'केवल PNG या JPEG फ़ोटो भेजें';
+    case 'image_too_large':
+      return 'फ़ोटो 5 MB से छोटी होनी चाहिए';
+    case 'too_large':
+      return 'फ़ाइल बहुत बड़ी है — ड्राफ़्ट सुरक्षित है';
+    case 'missing_message':
+      return 'कृपया अपना संदेश लिखें';
+    case 'message_too_long':
+      return 'संदेश 2000 अक्षरों से छोटा लिखें';
+    case 'name_too_long':
+      return 'नाम 80 अक्षरों से छोटा लिखें';
+    case 'bad_rating':
+      return 'कृपया 1 से 5 तक रेटिंग दें';
+    case 'bad_field':
+      return 'कुछ जानकारी गलत है — जाँच कर फिर भेजें';
+    case 'bad_image':
+      return 'फ़ोटो सही नहीं है — PNG या JPEG चुनें';
+    case 'rate_limited':
+      return wait();
+    case 'bad_form':
+      return 'फ़ॉर्म पूरा नहीं भरा जा सका — फिर कोशिश करें';
+    case 'migration_pending':
+      return 'सेवा अभी तैयार नहीं है — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
+    case 'r2_unavailable':
+      return 'फ़ोटो अभी सहेजी नहीं जा सकी — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
+  }
+  if (status == 415) return 'केवल PNG या JPEG फ़ोटो भेजें';
+  if (status == 413) return 'फ़ोटो 5 MB से छोटी होनी चाहिए';
+  if (status == 429) return wait();
+  if (status == 422) return 'कुछ जानकारी गलत है — जाँच कर फिर भेजें';
+  if (status == 400) return 'फ़ॉर्म पूरा नहीं भरा जा सका — फिर कोशिश करें';
+  if (status == 503) return 'सेवा अभी तैयार नहीं है — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
+  if (status != null) return 'भेज नहीं सके (त्रुटि $status) — ड्राफ़्ट सुरक्षित है';
+  return 'सर्वर उपलब्ध नहीं — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
+}
+
 /// Dashboard feedback client. A failed submit never clears the draft.
 class FeedbackClient {
   FeedbackClient({Dio? dio, String? base, this.storeKey = kDraftKey, FirebaseBridge? auth, this.now})
@@ -193,8 +265,9 @@ class FeedbackClient {
   }) async {
     final n = name.trim();
     final m = message.trim();
-    if (n.isEmpty) return 'कृपया अपना नाम लिखें';
     if (m.isEmpty) return 'कृपया अपना संदेश लिखें';
+    if (m.length > kFeedbackMaxMessage) return 'संदेश 2000 अक्षरों से छोटा लिखें';
+    if (n.length > kFeedbackMaxName) return 'नाम 80 अक्षरों से छोटा लिखें';
     if (rating < 1 || rating > 5) return 'कृपया 1 से 5 तक रेटिंग दें';
     File? compressed;
     String? filename;
@@ -211,18 +284,24 @@ class FeedbackClient {
       }
     }
     try {
-      final ver = appVersion ?? await () async {
+      var ver = appVersion ?? await () async {
         final info = await PackageInfo.fromPlatform();
         return info.buildNumber.isEmpty ? info.version : '${info.version}+${info.buildNumber}';
       }();
+      if (ver.length > kFeedbackMaxVersion) ver = ver.substring(0, kFeedbackMaxVersion);
+      if (!_appVersionRe.hasMatch(ver)) {
+        ver = ver.replaceAll(RegExp(r'[^0-9A-Za-z._+-]'), '');
+        if (ver.isEmpty) ver = '1.0.0';
+        if (ver.length > kFeedbackMaxVersion) ver = ver.substring(0, kFeedbackMaxVersion);
+      }
       final uidVal = uid();
       final token = await idToken();
       final map = <String, dynamic>{
-        'name': n,
+        if (n.isNotEmpty) 'name': n,
         'message': m,
         'rating': '$rating',
         'app_version': ver,
-        if (uidVal != null && uidVal.isNotEmpty) 'uid': uidVal,
+        if (uidVal != null && _uidRe.hasMatch(uidVal)) 'uid': uidVal,
       };
       if (compressed != null) {
         map['image'] = await MultipartFile.fromFile(compressed.path, filename: filename);
@@ -236,8 +315,11 @@ class FeedbackClient {
       if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
         return 'समय समाप्त — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
       }
-      final code = e.response?.statusCode;
-      if (code != null) return 'भेज नहीं सके (त्रुटि $code) — ड्राफ़्ट सुरक्षित है';
+      final res = e.response;
+      if (res != null) {
+        final retry = res.headers.value('retry-after') ?? res.headers.value('Retry-After');
+        return feedbackErrorMessage(status: res.statusCode, body: res.data, retryAfter: retry);
+      }
       return 'सर्वर उपलब्ध नहीं — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';
     } catch (_) {
       return 'भेज नहीं सके — ड्राफ़्ट सुरक्षित है, बाद में फिर भेजें';

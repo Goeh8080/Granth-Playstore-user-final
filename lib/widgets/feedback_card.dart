@@ -132,7 +132,7 @@ class _FeedbackDashCardState extends State<FeedbackDashCard> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('सुझाव / प्रतिक्रिया', style: GText.display(size: 20, color: GColors.maroon)),
-                    Text('नाम, संदेश और वैकल्पिक फ़ोटो भेजें', style: GText.sans(size: 13, color: GColors.muted)),
+                    Text('संदेश, रेटिंग और वैकल्पिक नाम/फ़ोटो भेजें', style: GText.sans(size: 13, color: GColors.muted)),
                   ]),
                 ),
               ]),
@@ -141,7 +141,7 @@ class _FeedbackDashCardState extends State<FeedbackDashCard> {
                 key: const ValueKey('feedback-name'),
                 controller: _name,
                 textInputAction: TextInputAction.next,
-                decoration: _dec('नाम'),
+                decoration: _dec('नाम (वैकल्पिक)'),
               ),
               const SizedBox(height: 10),
               TextField(

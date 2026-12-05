@@ -41,6 +41,7 @@ extension _GroupIconWidgetV3 on GroupIcon {
   Widget _v3Build(BuildContext context) => IconV3Box(
     size: size,
     shimmer: shimmer,
+    asset: GranthIconStyle.glossy ? bundledGoldRimAsset(name) : null,
     painter: GroupIconPainter(
       name,
       dark: Theme.of(context).brightness == Brightness.dark,

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
@@ -141,7 +142,7 @@ void main() {
     expect(ContentManifest.I.counterTheme, 'dark');
   });
 
-  test('sections.logo.pack at the section root; mode is ignored; missing pack is default', () {
+  test('sections.logo.settings.pack wins; sections.logo.pack is fallback; missing is default', () {
     final gold = parseContentManifest({
       'schema': 1,
       'sections': {
@@ -150,10 +151,39 @@ void main() {
     })!;
     expect(gold.logoPack, 'gold_rim');
     expect(gold.logoShiny, isTrue);
+    final viaSettings = parseContentManifest({
+      'schema': 1,
+      'sections': {
+        'logo': {'pack': 'default', 'settings': {'pack': 'gold_rim', 'mode': 'normal'}},
+      },
+    })!;
+    expect(viaSettings.logoPack, 'gold_rim');
     final missing = parseContentManifest({'schema': 1, 'sections': {'logo': {}}})!;
     expect(missing.hasLogo, isTrue);
     expect(missing.logoPack, 'default');
     expect(missing.logoShiny, isTrue);
+  });
+
+  test('gold_rim pack is bundled for the sheet keys when pack_icons is empty', () {
+    for (final k in kBundledGoldRimKeys) {
+      final path = bundledGoldRimAsset(k);
+      expect(path, 'assets/brand/logo_pack/gold_rim/$k.png');
+      expect(File(path!).existsSync(), isTrue, reason: 'missing bundled $k');
+    }
+    expect(bundledGoldRimAsset('books'), 'assets/brand/logo_pack/gold_rim/ved.png');
+    expect(bundledGoldRimAsset('jain'), isNull);
+    expect(bundledGoldRimAsset('kabir'), isNull);
+    final p = parseContentManifest({
+      'schema': 1,
+      'sections': {
+        'logo': {'settings': {'pack': 'gold_rim'}, 'pack_icons': []},
+      },
+    })!;
+    expect(p.logoPack, 'gold_rim');
+    expect(p.packIcons, isEmpty);
+    ContentManifest.I.debugSet(p);
+    expect(ContentManifest.I.logoFor(iconKey: 'om').image, 'assets/brand/logo_pack/gold_rim/om.png');
+    ContentManifest.I.debugReset();
   });
 
   test('bundled app share URL is the closed-testing link', () {

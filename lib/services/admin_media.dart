@@ -13,7 +13,7 @@ String? parseHttpsUrl(Object? v, {int max = 500}) {
 /// Legacy `logo.mode` / `ui.logo_mode`. Ignored by the app (shine is always on).
 String? parseLogoMode(Object? v) => v == 'normal' || v == 'shiny' ? v as String : null;
 
-/// `sections.logo.pack` / legacy `ui.logo_pack`: `default` | `gold_rim`. Missing → `default`.
+/// `sections.logo.settings.pack` (fallback `sections.logo.pack`) / legacy `ui.logo_pack`: `default` | `gold_rim`. Missing → `default`.
 /// Legacy aliases: `classic` → default, `glossy` → gold_rim, `new` → gold_rim, `normal` → default.
 String? parseLogoPack(Object? v) {
   if (v == 'gold_rim' || v == 'glossy' || v == 'new') return 'gold_rim';

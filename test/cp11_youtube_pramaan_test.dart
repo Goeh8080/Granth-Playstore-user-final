@@ -9,8 +9,8 @@ import 'package:granthprabandhan/state/router.dart';
 import 'helpers.dart';
 import 'links_grid_test.dart' show settle;
 
-/// CP11: YouTube प्रमाण — menu-only list of the catalog's pramans with a YouTube video;
-/// a tap opens YouTube (at the second), Share = video + the app's deep link.
+/// CP11: YouTube प्रमाण — menu-only list of catalog pramans with a YouTube URL;
+/// a tap plays inside the app; Share = video + the app's deep link.
 void main() {
   setUp(() async {
     await setUpApp();
@@ -41,6 +41,11 @@ void main() {
     expect(find.byKey(const ValueKey('yt-p1')), findsOneWidget);
     expect(find.byKey(const ValueKey('yt-p2')), findsNothing);
     expect(find.byKey(const ValueKey('yt-share-p1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('yt-play-p1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('yt-granth-p1')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('yt-play-p1')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('yt-player-p1')), findsOneWidget);
     t.takeException(); // network thumbnail is not loaded in tests
   });
 }

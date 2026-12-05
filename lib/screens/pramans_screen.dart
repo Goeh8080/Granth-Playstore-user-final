@@ -258,7 +258,7 @@ class PramanCard extends StatelessWidget {
             onTap: open,
             save: SaveMeta(title: e.title, text: e.description, topic: e.topicTitle, granth: e.granthTitle),
           ),
-        if (vid != null && pdf == null) VideoBlock(videoId: vid, start: e.youtubeStart, desc: e.youtubeDesc, title: e.title),
+        if (vid != null && pdf == null) VideoBlock(videoId: vid, start: youtubeStartSeconds(e.youtubeUrl, e.youtubeStart), desc: e.youtubeDesc, title: e.title),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Container(

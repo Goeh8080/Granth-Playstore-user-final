@@ -42,12 +42,75 @@ String mediaUrl(String path) => '$kOrigin/$path';
 /// `ge()` — share link used by the original app.
 String shareLink(String kind, String id) => id.isEmpty ? 'granth://open' : '$kShareBase?${kind == 'praman' ? 'id' : kind}=${Uri.encodeComponent(id)}';
 
-/// `Xt()` — YouTube id extraction.
+/// YouTube video id (`Xt()` plus shorts / live / embed / `ID?si=` share links).
+final _ytId = RegExp(r'^[\w-]{11}$');
+final _ytIdToken = RegExp(r'^([\w-]{11})(?:[?&#/\s]|$)');
+final _ytInUrl = RegExp(r'(?:embed/|shorts/|live/|/(?:v|e)/|v=|youtu\.be/)([\w-]{11})');
+
 String? youtubeId(String? input) {
-  final t = (input ?? '').trim();
+  var t = (input ?? '').replaceAll(RegExp(r'[\u200B\u00A0]'), ' ').trim();
   if (t.isEmpty) return null;
-  if (RegExp(r'^[\w-]{11}$').hasMatch(t)) return t;
-  return RegExp(r'(?:embed/|v=|youtu\.be/)([\w-]{11})').firstMatch(t)?.group(1);
+  if (_ytId.hasMatch(t)) return t;
+  // The live catalog stores share-link leftovers on a bare id: `B410lqQ8UIM?si=…`.
+  if (!t.contains('://') && !t.toLowerCase().contains('youtu')) {
+    final m = _ytIdToken.firstMatch(t);
+    if (m != null) return m.group(1);
+  }
+  var raw = t;
+  if (!raw.contains('://') && (raw.contains('youtu') || raw.startsWith('www.'))) {
+    raw = 'https://$raw';
+  }
+  final u = Uri.tryParse(raw);
+  if (u != null && u.host.isNotEmpty) {
+    final host = u.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    if (host == 'youtu.be' || host == 'm.youtu.be') {
+      final id = u.pathSegments.isNotEmpty ? u.pathSegments.first : '';
+      if (_ytId.hasMatch(id)) return id;
+    }
+    if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+      final v = u.queryParameters['v'];
+      if (v != null && _ytId.hasMatch(v)) return v;
+      if (u.pathSegments.length >= 2 && const {'embed', 'shorts', 'live', 'v', 'e'}.contains(u.pathSegments.first)) {
+        final id = u.pathSegments[1];
+        if (_ytId.hasMatch(id)) return id;
+      }
+    }
+  }
+  return _ytInUrl.firstMatch(t)?.group(1);
+}
+
+/// Seconds from `t` / `start` in a YouTube URL (`42`, `42s`, `1m30s`, `1:02:03`).
+int youtubeTimeToSeconds(String? raw) {
+  final s = (raw ?? '').trim();
+  if (s.isEmpty) return 0;
+  final n = int.tryParse(s);
+  if (n != null) return n < 0 ? 0 : n;
+  final clock = RegExp(r'^(\d+):([0-5]?\d)(?::([0-5]?\d))?$').firstMatch(s);
+  if (clock != null) {
+    if (clock.group(3) != null) {
+      return int.parse(clock.group(1)!) * 3600 + int.parse(clock.group(2)!) * 60 + int.parse(clock.group(3)!);
+    }
+    return int.parse(clock.group(1)!) * 60 + int.parse(clock.group(2)!);
+  }
+  final m = RegExp(r'^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$', caseSensitive: false).firstMatch(s);
+  if (m != null && m.group(0)!.isNotEmpty) {
+    return (int.tryParse(m.group(1) ?? '') ?? 0) * 3600 + (int.tryParse(m.group(2) ?? '') ?? 0) * 60 + (int.tryParse(m.group(3) ?? '') ?? 0);
+  }
+  return 0;
+}
+
+/// Start second: the catalog `youtube_start` field wins when set, else `t` / `start` on the URL.
+int youtubeStartSeconds(String? input, [int declared = 0]) {
+  if (declared > 0) return declared;
+  var t = (input ?? '').trim();
+  if (t.isEmpty) return 0;
+  if (!t.contains('://') && !t.contains('?') && !t.contains('#')) return 0;
+  if (!t.contains('://')) t = t.contains('youtu') || t.startsWith('www.') ? 'https://$t' : 'https://youtube.com/watch?v=_&$t';
+  final u = Uri.tryParse(t);
+  if (u == null) return 0;
+  final q = {...u.queryParameters};
+  if (u.fragment.startsWith('t=')) q.putIfAbsent('t', () => u.fragment.substring(2));
+  return youtubeTimeToSeconds(q['t'] ?? q['start']);
 }
 
 class Api {

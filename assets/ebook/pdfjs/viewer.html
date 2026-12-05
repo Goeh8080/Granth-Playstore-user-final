@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>eBook</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #FFFDF8; overflow: hidden; }
+    #wrap { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; }
+    canvas { max-width: 100%; max-height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <div id="wrap"><canvas id="c"></canvas></div>
+  <script src="/pdf.min.js"></script>
+  <script>
+    // Mirrors com.satlokashram.ebook 1.0.3 (Expo DOM + pdf.js 6.3):
+    // fetch the whole file, getDocument({data, disableAutoFetch, useWorkerFetch:false}),
+    // then getPage(n) only for the current page, with 8192 / 32e6 pixel caps.
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
+    var MAX_BYTES = 134217728;
+    var MAX_DIM = 8192;
+    var MAX_AREA = 32000000;
+    var pdf = null;
+    var current = 1;
+    var pageCount = 0;
+    var renderTask = null;
+
+    function post(msg) {
+      if (window.Host && Host.postMessage) Host.postMessage(JSON.stringify(msg));
+    }
+
+    async function openBook() {
+      try {
+        var res = await fetch('/book.pdf', { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error('Book content could not be loaded.');
+        var len = Number(res.headers.get('content-length') || 0);
+        if (len > MAX_BYTES) throw new Error('The book exceeds the reader limit.');
+        var buf = await res.arrayBuffer();
+        if (buf.byteLength > MAX_BYTES) throw new Error('The book exceeds the reader limit.');
+        var task = pdfjsLib.getDocument({
+          data: new Uint8Array(buf),
+          disableAutoFetch: true,
+          disableStream: true,
+          disableRange: true,
+          useWorkerFetch: false
+        });
+        pdf = await task.promise;
+        pageCount = pdf.numPages;
+        current = 1;
+        post({ type: 'ready', pageCount: pageCount });
+        await render(current);
+      } catch (e) {
+        post({ type: 'error', message: String((e && e.message) || e) });
+      }
+    }
+
+    async function render(n) {
+      if (!pdf) return;
+      n = Math.max(1, Math.min(pageCount, n | 0));
+      current = n;
+      if (renderTask) {
+        try { renderTask.cancel(); } catch (e) {}
+        renderTask = null;
+      }
+      var page = await pdf.getPage(n);
+      var base = page.getViewport({ scale: 1 });
+      var wrap = document.getElementById('wrap');
+      var cssW = Math.max(1, wrap.clientWidth || window.innerWidth);
+      var cssH = Math.max(1, wrap.clientHeight || window.innerHeight);
+      var scale = cssW / base.width;
+      if (base.height * scale > cssH) scale = cssH / base.height;
+      var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      var vp = page.getViewport({ scale: scale });
+      var tw = Math.floor(vp.width * dpr);
+      var th = Math.floor(vp.height * dpr);
+      if (tw > MAX_DIM || th > MAX_DIM || tw * th > MAX_AREA) {
+        throw new Error('PDF page exceeds the bounded renderer dimensions');
+      }
+      var canvas = document.getElementById('c');
+      canvas.width = tw;
+      canvas.height = th;
+      canvas.style.width = vp.width + 'px';
+      canvas.style.height = vp.height + 'px';
+      var ctx = canvas.getContext('2d', { alpha: false });
+      var params = { canvasContext: ctx, viewport: vp };
+      if (dpr !== 1) params.transform = [dpr, 0, 0, dpr, 0, 0];
+      renderTask = page.render(params);
+      try {
+        await renderTask.promise;
+      } catch (e) {
+        if (e && e.name === 'RenderingCancelledException') return;
+        throw e;
+      }
+      post({ type: 'page', page: n });
+    }
+
+    window.goToPage = function (n) { return render(n); };
+    window.addEventListener('resize', function () { if (pdf) render(current); });
+    openBook();
+  </script>
+</body>
+</html>

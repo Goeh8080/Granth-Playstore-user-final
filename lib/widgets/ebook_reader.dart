@@ -7,9 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../screens/bhakti_bodh.dart';
 import '../services/device_profile.dart';
 import '../services/pdf_pages.dart';
-/// eBook-app (com.satlokashram.ebook) reader: weave board, cover-open riffle, cylinder
-/// page curl, single page in portrait and a two-page spread in landscape, and the same
-/// chrome labels (Page X of Y, slider, close, go-to).
+import 'ebook_pdfjs_view.dart';
+/// Official eBook (com.satlokashram.ebook 1.0.3) open path: full download, then
+/// pdf.js in a WebView rendering one page at a time. Tests keep a fake 4-page
+/// chrome so widget tests do not construct a WebView.
 class EbookReaderPage extends StatefulWidget {
   const EbookReaderPage({super.key, required this.book, required this.pdfPath, this.playOpen = true, this.downloadLabel});
   final GurujiBook book;
@@ -71,7 +72,10 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   static const _tiltMax = 0.9;
   final _goto = TextEditingController();
 
+  final _pdfJs = GlobalKey<EbookPdfJsViewState>();
+
   bool get _spread {
+    if (!_inTest) return false;
     final s = MediaQuery.sizeOf(context);
     return s.width > s.height * 1.05;
   }
@@ -86,30 +90,23 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
     await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
     if (!_inTest) {
-      try {
-        _curl = await ui.FragmentProgram.fromAsset('shaders/page_curl.frag');
-      } catch (_) {}
-    }
-    final n = _inTest ? 4 : await PdfPages.count(widget.pdfPath);
-    if (!mounted) return;
-    if (n <= 0 && !_inTest) {
-      setState(() { _loading = false; _error = 'This book did not open (empty).'; });
-      return;
-    }
-    setState(() { _count = n; _loading = false; });
-    await _prefetch(_page);
-    if (!mounted) return;
-    if (widget.playOpen && !_inTest) {
-      await _open.forward();
-      if (!mounted) return;
-      await _zoom.forward();
-      if (mounted) setState(() => _landed = true);
-    } else {
+      // Production uses pdf.js; skip native PdfRenderer, cover-open, and curl.
       _open.value = 1;
       _zoom.value = 1;
-      _landed = true;
       if (mounted) setState(() {});
+      return;
     }
+    setState(() { _count = 4; _loading = false; });
+    _open.value = 1;
+    _zoom.value = 1;
+    _landed = true;
+    if (mounted) setState(() {});
+  }
+
+  String _pdfJsError(String m) {
+    final s = m.toLowerCase();
+    if (s.contains('limit') || s.contains('exceeds')) return 'पुस्तक आकार सीमा से बड़ी है';
+    return 'पुस्तक नहीं खुल सकी — बाद में फिर कोशिश करें';
   }
 
   Future<void> _prefetch(int p) async {
@@ -179,7 +176,11 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   void _go(int p) {
     final n = p.clamp(0, math.max(0, _count - 1)).toInt();
     setState(() { _page = _spread ? (n ~/ 2) * 2 : n; _dir = 0; });
-    _prefetch(_page);
+    if (_inTest) {
+      _prefetch(_page);
+    } else {
+      _pdfJs.currentState?.goToPage(_page + 1);
+    }
   }
 
   void _onDragStart(DragStartDetails d, Size box) {
@@ -262,11 +263,12 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
               ),
             ),
           ),
+        if (!_inTest && _error == null) _pdfJsStage(),
         if (_loading)
           const Center(child: Text('Loading book content', style: TextStyle(color: Color(0xFFFFF8EC), fontSize: 15))),
         if (_error != null)
           Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFF8EC), fontSize: 15)))),
-        if (!_loading && _error == null)
+        if (_inTest && !_loading && _error == null)
           AnimatedBuilder(
             animation: Listenable.merge([_open, _zoom]),
             builder: (_, _) {
@@ -313,6 +315,44 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
           ),
       ]),
     );
+  }
+
+  Widget _pdfJsStage() {
+    return LayoutBuilder(builder: (context, c) {
+      final box = Size(c.maxWidth, c.maxHeight);
+      final padV = 64.0 + MediaQuery.paddingOf(context).bottom;
+      final area = Rect.fromLTWH(16, 48 + MediaQuery.paddingOf(context).top, box.width - 32, box.height - 48 - padV);
+      return Stack(children: [
+        Positioned.fromRect(
+          rect: area,
+          child: _framed(EbookPdfJsView(
+            key: _pdfJs,
+            pdfPath: widget.pdfPath,
+            onReady: (n) {
+              if (!mounted) return;
+              setState(() {
+                _count = n;
+                _loading = false;
+                _landed = true;
+                _error = n <= 0 ? 'This book did not open (empty).' : null;
+              });
+            },
+            onPage: (n) {
+              if (!mounted) return;
+              final i = (n - 1).clamp(0, math.max(0, _count - 1)).toInt();
+              if (i != _page) setState(() => _page = i);
+            },
+            onError: (m) {
+              if (!mounted) return;
+              setState(() {
+                _loading = false;
+                _error = _pdfJsError(m);
+              });
+            },
+          )),
+        ),
+      ]);
+    });
   }
 
   Widget _opener() {

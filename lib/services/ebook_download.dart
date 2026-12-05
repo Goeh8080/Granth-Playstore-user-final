@@ -12,6 +12,9 @@ bool isPdfBytes(List<int> bytes) {
   return bytes.length - i >= 4 && bytes[i] == 0x25 && bytes[i + 1] == 0x50 && bytes[i + 2] == 0x44 && bytes[i + 3] == 0x46;
 }
 
+/// Official eBook app (com.satlokashram.ebook 1.0.3) MAX_READER_BYTES.
+const int kEbookMaxBytes = 134217728;
+
 Dio ebookDio([Dio? dio]) =>
     dio ??
     Dio(BaseOptions(
@@ -32,6 +35,7 @@ Future<String?> downloadEbookPdf({
   Dio? dio,
 }) async {
   final part = File('${dest.path}.part');
+  var overLimit = false;
   try {
     dest.parent.createSync(recursive: true);
     if (part.existsSync()) {
@@ -39,9 +43,21 @@ Future<String?> downloadEbookPdf({
         part.deleteSync();
       } catch (_) {}
     }
-    await ebookDio(dio).download(url, part.path, onReceiveProgress: (n, total) {
+    final token = CancelToken();
+    await ebookDio(dio).download(url, part.path, cancelToken: token, onReceiveProgress: (n, total) {
+      if ((total > 0 && total > kEbookMaxBytes) || n > kEbookMaxBytes) {
+        overLimit = true;
+        token.cancel('limit');
+        return;
+      }
       if (onProgress != null && total > 0) onProgress(n / total);
     });
+    if (overLimit || (part.existsSync() && part.lengthSync() > kEbookMaxBytes)) {
+      try {
+        if (part.existsSync()) part.deleteSync();
+      } catch (_) {}
+      return 'पुस्तक आकार सीमा से बड़ी है';
+    }
     if (!part.existsSync()) return 'PDF डाउनलोड नहीं हो पाई — इंटरनेट देखें';
     final raf = await part.open();
     late final Uint8List head;
@@ -67,6 +83,9 @@ Future<String?> downloadEbookPdf({
     try {
       if (part.existsSync()) part.deleteSync();
     } catch (_) {}
+    if (overLimit || e.type == DioExceptionType.cancel) {
+      return 'पुस्तक आकार सीमा से बड़ी है';
+    }
     if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
       return 'समय समाप्त — इंटरनेट देखकर फिर कोशिश करें';
     }

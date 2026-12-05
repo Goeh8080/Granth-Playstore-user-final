@@ -1,0 +1,1 @@
+pdf.js 3.11.174 (Apache-2.0) from cdnjs, used to match the official eBook app reader (pdf.js in a WebView, one page at a time).

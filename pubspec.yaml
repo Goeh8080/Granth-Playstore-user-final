@@ -59,6 +59,7 @@ flutter:
     - assets/brand/ebook/reader/
     - assets/brand/counter/
     - assets/brand/logo_pack/gold_rim/
+    - assets/ebook/pdfjs/
   shaders:
     - shaders/page_curl.frag
   fonts:

@@ -1,10 +1,8 @@
-/// t303: the two Dashboard cards further down the page — "अपने-आप सिंक / डाउनलोड" (live sync
-/// state, page progress, the auto-download switch, last sync time; same store and settings
-/// the सिंक strip and Settings use) and "सूचनाएँ" (the phone's recent notifications; a tap
-/// opens exactly that admin reply / ticket thread / praman). Both follow the card style.
+/// t303: the two Dashboard cards further down the page — "सिंक" (manual sync button, status,
+/// last sync time; no auto-download control) and "सूचनाएँ". Both follow the card style.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../screens/home_shell.dart' show SyncStrip, hiDate;
 import '../services/catalog_store.dart';
@@ -37,15 +35,14 @@ class SyncDashCard extends StatelessWidget {
           final running = u.running || syncing;
           final status = syncing
               ? 'सिंक हो रहा है…'
-              : (s.error ?? (s.online ? (u.running ? 'पेज सेव हो रहे हैं' : 'ऑफलाइन तैयार') : 'इंटरनेट नहीं · सेव किया डेटा चल रहा है'));
-          final auto = UiPrefs.I.autoDownload;
+              : (s.error ?? (s.online ? 'ऑनलाइन' : 'इंटरनेट नहीं · सेव किया डेटा चल रहा है'));
           return Container(
             key: const ValueKey('dash-sync-card'),
             margin: const EdgeInsets.only(top: 18),
             padding: const EdgeInsets.all(18),
             decoration: _surface(),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _head('refresh-cw', 'अपने-आप सिंक / डाउनलोड',
+              _head('refresh-cw', 'सिंक',
                   trailing: Pill(key: const ValueKey('dash-sync-now'), direct: true, icon: 'refresh-cw', label: running ? 'चल रहा है' : 'सिंक', onTap: running ? null : SyncStrip.tapSync)),
               const SizedBox(height: 10),
               Row(children: [
@@ -57,28 +54,6 @@ class SyncDashCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(status, key: const ValueKey('dash-sync-status'), style: GText.sans(size: 14, color: GColors.text, height: 1.4))),
-              ]),
-              const SizedBox(height: 10),
-              Text(
-                u.total > 0 ? '${u.total} में से ${u.done} पेज सेव' : 'पेज की सूची अभी नहीं आई',
-                key: const ValueKey('dash-sync-count'),
-                style: GText.sans(size: 15, weight: FontWeight.w700, color: GColors.maroon),
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: syncing && u.total == 0 ? null : (u.total == 0 ? 0 : (u.done / u.total).clamp(0.0, 1.0)),
-                  minHeight: 6,
-                  backgroundColor: GColors.creamDark,
-                  valueColor: const AlwaysStoppedAnimation(GColors.saffron),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('अपने-आप डाउनलोड', style: GText.sans(size: 14, weight: FontWeight.w600, color: GColors.text)),
-                Pill(key: const ValueKey('dash-auto-download-on'), direct: true, label: 'चालू', tone: auto ? PillTone.maroon : PillTone.plain, onTap: () => UiPrefs.I.autoDownload = true),
-                Pill(key: const ValueKey('dash-auto-download-off'), direct: true, label: 'बंद', tone: auto ? PillTone.plain : PillTone.maroon, onTap: () => UiPrefs.I.autoDownload = false),
               ]),
               const SizedBox(height: 8),
               Text(

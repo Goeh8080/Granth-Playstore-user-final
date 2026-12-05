@@ -3,7 +3,7 @@
 // an unknown key still maps to and paints as `misc`.
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/remote_config.dart';
 import 'package:granthprabandhan/widgets/group_icon.dart';

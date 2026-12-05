@@ -1,5 +1,5 @@
 // t365 tester list: ज्ञान चर्चा repeats, global granth search, last 5 searches.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/ai/ai_client.dart';
 import 'package:granthprabandhan/ai/quiz_recent.dart';

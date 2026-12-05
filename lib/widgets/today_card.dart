@@ -8,7 +8,7 @@
 /// Notifications for these wait for push (Firebase) — not in this round.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../services/catalog_store.dart';

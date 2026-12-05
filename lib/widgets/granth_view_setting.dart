@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../services/firebase_bridge.dart';
 import '../services/remote_config.dart';
 import '../services/storage.dart';
 import '../theme/colors.dart';
@@ -10,19 +11,52 @@ import 'overlays.dart';
 import 'remote_media.dart';
 import '../services/media_manifest.dart';
 
-/// The user's once-only folders/list choice (t368: kept across logout, changeable in Settings).
+/// Legacy / signed-out store key (t368). Signed-in users use [granthViewStoreKey].
 const granthViewKey = Store.kGranthView;
 
+/// Account id for the once-only view choice: Firebase uid, else the signed-in email.
+String? granthViewAccountId() {
+  final uid = FirebaseBridge.I.uid;
+  if (uid != null && uid.isNotEmpty) return uid;
+  final email = FirebaseBridge.I.account?.email.trim() ?? '';
+  if (email.isNotEmpty) return 'email:${email.toLowerCase()}';
+  return null;
+}
+
+/// Per-account key, or [granthViewKey] when nobody is signed in (tests / pre-login).
+String granthViewStoreKey([String? accountId]) {
+  final id = accountId ?? granthViewAccountId();
+  return id == null ? granthViewKey : '$granthViewKey:$id';
+}
+
+/// The saved folders/list choice for the current account, or null if they have never chosen.
+/// A one-time migrate copies a pre-account device choice onto the first signed-in account.
+String? storedGranthView() {
+  final id = granthViewAccountId();
+  if (id != null) {
+    final v = Store.I.getString('$granthViewKey:$id');
+    if (v != null) return v;
+    final legacy = Store.I.getString(granthViewKey);
+    if (legacy != null) {
+      Store.I.setString('$granthViewKey:$id', legacy);
+      Store.I.remove(granthViewKey);
+      return legacy;
+    }
+    return null;
+  }
+  return Store.I.getString(granthViewKey);
+}
+
 /// Effective root Granth view: admin `ui.granth_view_mode` (folders/list) wins, else the
-/// user's saved choice, else folders. Old saved values are read unchanged.
-String granthViewMode() => RemoteConfig.I.uiGranthViewMode ?? (Store.I.getString(granthViewKey) == 'list' ? 'list' : 'folders');
+/// account's saved choice, else folders.
+String granthViewMode() => RemoteConfig.I.uiGranthViewMode ?? (storedGranthView() == 'list' ? 'list' : 'folders');
 
 /// Bumped whenever the user changes the view in Settings / the filter sheet (the root rebuilds).
 final ValueNotifier<int> granthViewChanged = ValueNotifier(0);
 
 /// Saves the user's view (`folders` / `list`).
 Future<void> setGranthView(String mode) async {
-  await Store.I.setString(granthViewKey, mode == 'list' ? 'list' : 'folders');
+  await Store.I.setString(granthViewStoreKey(), mode == 'list' ? 'list' : 'folders');
   granthViewChanged.value++;
 }
 
@@ -32,7 +66,7 @@ bool granthViewForced() => RemoteConfig.I.uiGranthViewMode != null;
 /// The two pills "फ़ोल्डर" / "एक सूची" (Settings → ग्रंथ दृश्य, and the search bar's filter sheet).
 List<Widget> granthViewPills({VoidCallback? after}) {
   final mode = granthViewMode();
-  final locked = granthViewForced();
+  final locked = granthViewForced() || storedGranthView() != null;
   return [
     for (final (id, label, icon) in const [('folders', 'फ़ोल्डर (श्रेणियाँ)', 'folder-open'), ('list', 'एक सूची (सभी ग्रंथ)', 'library')])
       Pill(
@@ -116,7 +150,7 @@ class GranthViewVideo extends StatelessWidget {
 /// while the admin forces the view.
 Widget granthViewVideoChoices({VoidCallback? after}) {
   final mode = granthViewMode();
-  final locked = granthViewForced();
+  final locked = granthViewForced() || storedGranthView() != null;
   final pills = granthViewPills(after: after);
   const ids = ['folders', 'list'];
   const icons = ['folder-open', 'library'];

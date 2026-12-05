@@ -4,7 +4,7 @@
 /// AI writes shows as ordinary text, never as markup.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/colors.dart';
 

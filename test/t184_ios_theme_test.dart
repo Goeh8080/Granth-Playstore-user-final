@@ -1,6 +1,6 @@
 // T184 item 10: hidden iOS theme — tap the Settings version 7 times → theme picker
 // (डिफ़ॉल्ट / iOS). Curved, soft, opaque cards (not liquid glass); persisted.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/storage.dart';
 import 'package:granthprabandhan/state/ui_prefs.dart';

@@ -1,4 +1,5 @@
 import '../config.dart';
+import '../services/content_manifest.dart';
 
 /// "कानूनी और नीतियाँ" — the text of every policy page, bundled so it reads offline.
 ///
@@ -340,20 +341,40 @@ List<LegalBlock> legalBlocksFromText(String body, {String updatedAt = ''}) {
 /// Set by RemoteConfig on every sync.
 List<RemoteLegal> remoteLegal = const [];
 
+List<LegalPage> _withManifestTerms(List<LegalPage> pages) {
+  if (!ContentManifest.I.current.hasTerms) return pages;
+  final doc = ContentManifest.I.termsDoc();
+  if (!doc.hasBody) return pages;
+  return [
+    for (final p in pages)
+      if (p.slug == 'terms')
+        LegalPage(
+          p.slug,
+          doc.title,
+          p.icon,
+          p.blurb,
+          () => legalBlocksFromText(doc.body, updatedAt: doc.updatedAt.length >= 10 ? doc.updatedAt.substring(0, 10) : doc.updatedAt),
+        )
+      else
+        p,
+  ];
+}
+
 /// The pages to show: the bundled ones with the admin's edits, then the admin's new ones.
+/// `terms` comes from `/content/manifest.json` (`sections.terms`) when that body is present.
 List<LegalPage> legalPages() {
-  if (remoteLegal.isEmpty) return kLegalPages;
+  if (remoteLegal.isEmpty) return _withManifestTerms(kLegalPages);
   // Admin array order = display order; bundled pages the admin did not publish follow.
   final bundled = {for (final p in kLegalPages) p.slug: p};
   final ids = {for (final r in remoteLegal) r.id};
   String day(String at) => at.length >= 10 ? at.substring(0, 10) : at;
-  return [
+  return _withManifestTerms([
     for (final r in remoteLegal)
       LegalPage(r.id, r.title, bundled[r.id]?.icon ?? 'file-text', bundled[r.id]?.blurb ?? (r.updatedAt.isEmpty ? '' : 'अंतिम अपडेट: ${day(r.updatedAt)}'),
           () => legalBlocksFromText(r.body, updatedAt: day(r.updatedAt))),
     for (final p in kLegalPages)
       if (!ids.contains(p.slug)) p,
-  ];
+  ]);
 }
 
 LegalPage? legalBySlug(String? slug) {

@@ -19,7 +19,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// App-wide switches of the icon look. Change them before the icons build (e.g. from a
 /// setting at start-up, then rebuild); the icons read them in `build`.

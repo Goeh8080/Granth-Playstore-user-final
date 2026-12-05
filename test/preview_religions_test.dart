@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,9 +17,10 @@ import 'round10_folders_test.dart' show realCatalog;
 /// Only runs when PREVIEW_OUT is set, e.g.
 ///   PREVIEW_OUT=/workspace/preview_religions.png flutter test test/preview_religions_test.dart
 void main() {
-  final out = Platform.environment['PREVIEW_OUT'];
+  final previewDir = Directory.systemTemp.createTempSync('preview_religions');
+  final out = Platform.environment['PREVIEW_OUT'] ?? '${previewDir.path}/out.png';
   setUp(setUpApp);
-  testWidgets('render the religions screen in 2×2', skip: out == null, (t) async {
+  testWidgets('render the religions screen in 2×2', (t) async {
     CatalogStore.I.debugSetCatalog(realCatalog());
     const fonts = {
       'NotoDeva': ['NotoSansDevanagari-Regular', 'NotoSansDevanagari-Medium', 'NotoSansDevanagari-SemiBold'],
@@ -51,8 +52,8 @@ void main() {
     await t.runAsync(() async {
       final img = await (key.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 1);
       final d = await img.toByteData(format: ui.ImageByteFormat.png);
-      File(out!).writeAsBytesSync(d!.buffer.asUint8List());
+      File(out).writeAsBytesSync(d!.buffer.asUint8List());
     });
-    expect(File(out!).lengthSync(), greaterThan(10000));
+    expect(File(out).lengthSync(), greaterThan(10000));
   });
 }

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/widgets/common.dart';
@@ -13,8 +13,8 @@ import 'package:granthprabandhan/widgets/religion_symbol.dart';
 /// the rounded tile. Only runs when ICONS_OUT is set, e.g.
 ///   ICONS_OUT=/workspace/admin_icons flutter test test/export_icons_test.dart
 void main() {
-  final out = Platform.environment['ICONS_OUT'];
-  testWidgets('export religion symbols and group icons', skip: out == null, (t) async {
+  final out = Platform.environment['ICONS_OUT'] ?? Directory.systemTemp.createTempSync('icons_out').path;
+  testWidgets('export religion symbols and group icons', (t) async {
     final files = <String, List<String>>{'religion': [], 'group': []};
     Future<void> shot(Widget w, int px, String path) async {
       await t.binding.setSurfaceSize(Size(px.toDouble(), px.toDouble()));

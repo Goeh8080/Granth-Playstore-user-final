@@ -15,7 +15,7 @@ import 'package:granthprabandhan/screens/shelves_screen.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/screens/ai_screen.dart';
 import 'package:granthprabandhan/ai/ai_client.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/search_history.dart';
 import 'package:granthprabandhan/widgets/common.dart';

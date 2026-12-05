@@ -4,7 +4,7 @@
 // Numbers are relative (desktop CPU, not a phone); they show what the animations ADD per frame.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/catalog_store.dart';
@@ -20,7 +20,7 @@ import 'round5_test.dart' show phone;
 import 'scroll_restore_test.dart' show bigCatalog;
 
 void main() {
-  final on = Platform.environment['R8_FRAMES'] == '1';
+  final full = Platform.environment['R8_FRAMES'] == '1';
   setUp(() async {
     await setUpApp();
     TouchCount.reset();
@@ -70,13 +70,16 @@ void main() {
     final offAll = <double>[], onAll = <double>[];
     await trial(t, false); // warm-up (first mount compiles everything), not counted
     await trial(t, true);
-    for (var r = 0; r < 4; r++) {
+    final rounds = full ? 4 : 1;
+    for (var r = 0; r < rounds; r++) {
       offAll.addAll(await trial(t, false));
       onAll.addAll(await trial(t, true));
     }
+    expect(offAll, isNotEmpty);
+    expect(onAll, isNotEmpty);
     // ignore: avoid_print
     print(line('animations OFF (कम)', offAll));
     // ignore: avoid_print
     print(line('animations ON  (चालू)', onAll));
-  }, skip: !on, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

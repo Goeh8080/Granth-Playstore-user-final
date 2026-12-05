@@ -3,7 +3,7 @@
 // and (later the same day) the AI Navigator removed.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/config.dart';
 import 'package:granthprabandhan/screens/shelves_screen.dart';

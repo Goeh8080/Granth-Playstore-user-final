@@ -16,7 +16,7 @@
 /// REQUEST_INSTALL_PACKAGES — stays Play-compliant). Also listed in the Dashboard notifications.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';

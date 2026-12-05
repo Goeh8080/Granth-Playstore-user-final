@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../screens/support_chat.dart';
@@ -23,6 +23,7 @@ import '../state/ui_prefs.dart';
 import '../theme/colors.dart';
 import 'common.dart';
 import 'granth_view_setting.dart';
+import 'offline_card.dart';
 import 'overlays.dart';
 import 'pop.dart';
 
@@ -611,11 +612,13 @@ const settingsFolders = <SettingsFolder>[
   (id: 'ai', title: 'तत्त्व AI', sub: 'AI से प्रश्न पूछें', icon: 'sparkles', tone: Tone.saffron),
   (id: 'support', title: 'सहायता', sub: 'प्रश्न / टिकट भेजें', icon: 'message-circle', tone: Tone.maroon),
   (id: 'about', title: 'जानकारी', sub: 'नीतियाँ, संपर्क, शेयर, रीसेट, वर्शन', icon: 'info', tone: Tone.gold),
+  (id: 'terms', title: 'नियम और शर्तें', sub: 'ऐप इस्तेमाल करने की शर्तें', icon: 'file-text', tone: Tone.maroon),
 ];
 
 String settingsFolderLink(String id) => switch (id) {
   'account' => '#/account',
   'support' => '#/support',
+  'terms' => '#/legal?p=terms',
   _ => '#/settings?s=$id',
 };
 
@@ -635,6 +638,7 @@ class SettingsFolders extends StatelessWidget {
           children: [
             SheetHead(title: 'सेटिंग', onBack: AppNav.I.back, direct: true),
             const SizedBox(height: 10),
+            const OfflineSettingsCard(),
             for (final f in settingsFolders)
               if (f.id != 'support' || RemoteConfig.I.supportEnabled)
                 SettingsTile(
@@ -797,11 +801,18 @@ class _SettingsState extends State<_Settings> {
                   for (final n in [1, 2])
                     Pill(key: ValueKey('set-layout-$n'), direct: true, label: '$n×$n', tone: UiPrefs.I.uiCols == n ? PillTone.maroon : PillTone.plain, onTap: () => UiPrefs.I.setLayout(n)),
                 ]),
-                // t368: the once-only folders/list choice can be changed here (admin override = locked).
-                ValueListenableBuilder<int>(
-                  valueListenable: granthViewChanged,
-                  builder: (_, _, _) => KeyedSubtree(key: const ValueKey('set-granth-view'), child: _block(granthViewTitle(), [granthViewVideoChoices()])),
-                ),
+                // Choice is final after the first Granth-tab chooser; no later setting to change it.
+                // Admin-forced view still shows a locked note.
+                if (granthViewForced())
+                  ValueListenableBuilder<int>(
+                    valueListenable: granthViewChanged,
+                    builder: (_, _, _) => KeyedSubtree(key: const ValueKey('set-granth-view'), child: _block(granthViewTitle(), [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('एडमिन द्वारा नियंत्रित — बाद में नहीं बदला जा सकता।', style: GText.sans(size: 13, color: GColors.muted, height: 1.4)),
+                      ),
+                    ])),
+                  ),
                 // ---- Extra settings (not in the web app), same pills and headings ----
                 _block('अक्षर का आकार', [
                   for (final (id, title) in textSizeOptions)
@@ -843,12 +854,10 @@ class _SettingsState extends State<_Settings> {
                   child: SyncStrip(key: ValueKey('set-sync-strip')),
                 ),
                 _toggle('auto-sync', 'अपने-आप सिंक (हर 2 मिनट)', UiPrefs.I.autoSync, (v) => UiPrefs.I.autoSync = v),
-                _toggle('auto-download', 'अपने-आप डाउनलोड (बंद हो तो सिर्फ़ टैप पर)', UiPrefs.I.autoDownload, (v) => UiPrefs.I.autoDownload = v),
               ],
               if (widget.section == 'downloads') ...[
                 _section('downloads', 'डाउनलोड और सिंक', 'folder-down'),
                 _toggle('auto-sync', 'अपने-आप सिंक (हर 2 मिनट)', UiPrefs.I.autoSync, (v) => UiPrefs.I.autoSync = v),
-                _toggle('auto-download', 'अपने-आप डाउनलोड (बंद हो तो सिर्फ़ टैप पर)', UiPrefs.I.autoDownload, (v) => UiPrefs.I.autoDownload = v),
                 _toggle('wifi-only', 'पेज डाउनलोड सिर्फ़ WiFi पर', UiPrefs.I.wifiOnly, (v) => UiPrefs.I.wifiOnly = v),
                 _toggle('keep-awake', 'पढ़ते समय स्क्रीन चालू रखें', UiPrefs.I.keepAwake, (v) => UiPrefs.I.keepAwake = v),
                 const _StorageBlock(),

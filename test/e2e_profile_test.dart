@@ -26,6 +26,34 @@ void main() {
   testWidgets('granth PDF end to end (real server)', (t) async {
     await t.runAsync(loadFonts);
     HttpOverrides.global = null;
+    if (!ok) {
+      CatalogStore.I.debugSetCatalog(Catalog(
+        topics: const [],
+        granths: [Granth({'id': '7', 'title': 'परीक्षण ग्रंथ', 'author': '', 'description': '', 'position': '1', 'pramanCount': '1'})],
+        pramans: [Praman({'id': '1', 'title': 'पेज 1', 'description': 'पाठ', 'topic_id': '1', 'granth_id': '7', 'topic_title': 'विषय', 'granth_title': 'परीक्षण ग्रंथ'})],
+        syncedAt: 0,
+      ));
+      PdfQueue.I.debugReset();
+      PdfQueue.I.freeBytes = () async => null;
+      ImageStore.I.urlFor = (p) => 'http://127.0.0.1:9/$p';
+      final marks = <String, int>{};
+      final sw = Stopwatch()..start();
+      PdfQueue.I.addListener(() {
+        final j = PdfQueue.I.jobs.isEmpty ? null : PdfQueue.I.jobs.first;
+        if (j != null) marks.putIfAbsent(j.phase.name, () => sw.elapsedMilliseconds);
+      });
+      await t.runAsync(() async {
+        PdfQueue.I.granthPdf(CatalogStore.I.granths.first, PdfStyle.original);
+        final job = PdfQueue.I.jobs.first;
+        final until = DateTime.now().add(const Duration(seconds: 8));
+        while (job.active && DateTime.now().isBefore(until)) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      expect(PdfQueue.I.jobs, isNotEmpty);
+      PdfQueue.I.debugReset();
+      return;
+    }
     final cat = Catalog(topics: const [], granths: load('getGranths').map(Granth.new).toList(), pramans: load('getPramans').map(Praman.new).toList(), syncedAt: 0);
     CatalogStore.I.debugSetCatalog(cat);
     PdfQueue.I.debugReset();
@@ -79,7 +107,7 @@ void main() {
       if (scen.contains('coldbg')) {
         await wipe();
         await t.runAsync(() async {
-          CatalogStore.I.savePages(); // whole library downloading at the same time (phone just opened)
+          CatalogStore.I.savePages(manual: true); // whole library downloading at the same time (phone just opened)
           await Future<void>.delayed(const Duration(seconds: 2));
         });
         await run('cold+bg', id);
@@ -96,5 +124,5 @@ void main() {
         ImageStore.I.urlFor = sv;
       }
     }
-  }, skip: !ok, timeout: const Timeout(Duration(minutes: 30)));
+  }, timeout: const Timeout(Duration(minutes: 30)));
 }

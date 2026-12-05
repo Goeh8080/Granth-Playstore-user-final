@@ -136,19 +136,17 @@ class UiPrefs extends ChangeNotifier {
   set wifiOnly(bool v) {
     Store.I.setString(Store.kWifiOnly, v ? '1' : '0');
     notifyListeners();
-    // Turned off while on mobile data: the waiting download can go now.
+    // Leaving Wi-Fi-only: resume file downloads only if the user turned offline mode on.
     final s = CatalogStore.I;
-    if (!v && s.hasData && s.savedPages < s.allPages) s.savePages();
+    if (!v && CatalogStore.offlineModeOn() && s.hasData && s.savedPages < s.allPages) s.savePages();
   }
 
-  /// Background downloads (pages for offline use, PDFs re-made by themselves when the net is
-  /// back). Default on. Off: pages and PDFs download only when the user taps.
-  bool get autoDownload => _flag(Store.kAutoDownload, true);
+  /// Legacy toggle, default off. File downloads are gated by [CatalogStore.offlineModeOn]
+  /// (Settings → App offline करें), not this flag.
+  bool get autoDownload => false;
   set autoDownload(bool v) {
     Store.I.setString(Store.kAutoDownload, v ? '1' : '0');
     notifyListeners();
-    final s = CatalogStore.I;
-    if (v && s.hasData && s.savedPages < s.allPages) s.savePages();
   }
 
   /// The 2-minute / on-resume refresh (default on).
@@ -197,7 +195,7 @@ class UiPrefs extends ChangeNotifier {
   /// pages, gallery and PDFs are never touched.
   static const settingKeys = [
     Store.kLook, Store.kTheme, Store.kUiCols, Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, //
-    Store.kPdfStyle, Store.kTextSize, Store.kWifiOnly, Store.kAutoDownload, Store.kAutoSync, Store.kKeepAwake, Store.kAnimations, Store.kTaskbar,
+    Store.kPdfStyle, Store.kTextSize, Store.kWifiOnly, Store.kAutoDownload, Store.kOfflineMode, Store.kAutoSync, Store.kKeepAwake, Store.kAnimations, Store.kTaskbar,
   ];
   Future<void> resetAll() async {
     for (final k in settingKeys) {

@@ -1,5 +1,5 @@
 // OFFLINE UI projections only; backend §25 not reviewed/deployed, no real HTTP/device proof.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/ai/quiz_v2.dart';
 import 'package:granthprabandhan/widgets/quiz_v2_view.dart';

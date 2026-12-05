@@ -37,8 +37,13 @@ class Store {
   static const kTheme = 'granth-theme';
   static const kLoginSeen = 'granth-login-seen';
 
-  /// Granth root view chosen once (folders / list); cleared on logout so it is asked once again.
+  /// Granth root view chosen once per account (folders / list). Per-account keys are
+  /// `granth-view-mode:<id>`; this constant is the legacy / signed-out key. Never cleared on logout.
   static const kGranthView = 'granth-view-mode';
+
+  /// The user opted in to offline file downloads via Settings → App offline करें.
+  /// Default off: Sync updates catalog/lists/manifest only, never files.
+  static const kOfflineMode = 'granth-offline-mode';
 
   // Extra settings (not in the web app). Stored as text like the others.
   static const kTextSize = 'granth-text-size';

@@ -70,7 +70,7 @@ void main() {
     s.freeBytes = () async => 4 << 30;
     final shown = <int>[];
     s.progress.addListener(() => shown.add(s.progress.value.done));
-    s.savePages(verify: true);
+    s.savePages(verify: true, manual: true);
     for (var i = 0; i < 150 && (s.images.running || s.images.done < 91); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
@@ -87,7 +87,7 @@ void main() {
     s.freeBytes = () async => 4 << 30;
     final notes = <String>[];
     s.pageNotice = (m, a) async => notes.add(m == 'pagesStop' ? m : '$m ${a['done']}/${a['total']}');
-    s.savePages();
+    s.savePages(manual: true);
     for (var i = 0; i < 150 && (s.images.running || s.images.done < 91); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
 import 'package:granthprabandhan/screens/login_screen.dart';
@@ -179,18 +179,23 @@ void main() {
     FlutterError.onError = old;
   });
 
-  testWidgets('t478 fresh install: chooser shows on the FIRST screen (dashboard), no Granth-tab visit needed; never again after a choice', (t) async {
+  testWidgets('t478 fresh install: chooser shows the first time the Granth tab opens, not on the dashboard; never again after a choice', (t) async {
     SharedPreferences.setMockInitialValues({});
     await t.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(const GranthApp(splash: false, links: false));
     await settle(t, 20);
     expect(AppNav.I.route.panel, Panel.dashboard, reason: 'the app opens on the dashboard');
-    expect(find.byKey(const ValueKey('granth-view-picker')), findsOneWidget);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing, reason: 'not asked on the dashboard');
+    AppNav.I.go('#/granths');
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsOneWidget, reason: 'first Granth-tab open after login');
     await t.tap(find.byKey(const ValueKey('granth-view-folders')));
     await settle(t, 10);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
     expect(Store.I.getString(granthViewKey), 'folders');
+    AppNav.I.go('#/dashboard');
+    await settle(t, 8);
     AppNav.I.go('#/granths');
     await settle(t, 20);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
@@ -199,13 +204,19 @@ void main() {
     await t.pumpWidget(const GranthApp(splash: false, links: false));
     await settle(t, 20);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+    AppNav.I.go('#/granths');
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
   });
 
-  testWidgets('t478 existing 1.0.1 user with a saved view is NOT asked again (on any first screen)', (t) async {
+  testWidgets('t478 existing 1.0.1 user with a saved view is NOT asked again (dashboard or Granth tab)', (t) async {
     await Store.I.setString(granthViewKey, 'list'); // what 1.0.1 left behind
     await t.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(const GranthApp(splash: false, links: false));
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
+    AppNav.I.go('#/granths');
     await settle(t, 20);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
     expect(Store.I.getString(granthViewKey), 'list');

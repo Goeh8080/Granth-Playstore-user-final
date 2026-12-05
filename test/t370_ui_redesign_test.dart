@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
@@ -23,7 +23,7 @@ import 'package:granthprabandhan/widgets/religion_symbol.dart';
 import 'helpers.dart';
 import 'links_grid_test.dart' show settle;
 import 'pdf_render_test.dart' show loadFonts;
-import 'round5_test.dart' show fingerTap, openSettings;
+import 'round5_test.dart' show openSettings;
 
 final _capture = Platform.environment['CAPTURE_UI'] == '1';
 const _out = '/workspace/ui-ref/out';
@@ -179,20 +179,17 @@ void main() {
     expect(find.textContaining('एडमिन द्वारा नियंत्रित'), findsOneWidget);
   });
 
-  testWidgets('Settings → ग्रंथ दृश्य changes folders/list without asking again', (t) async {
+  testWidgets('Settings does not offer a later change of the Granth view', (t) async {
     await Store.I.setString(granthViewKey, 'folders');
     await boot(t);
     await openSettings(t);
-    final list = find.byKey(const ValueKey('set-granth-view-list'), skipOffstage: false);
-    expect(find.byKey(const ValueKey('set-granth-view'), skipOffstage: false), findsOneWidget);
-    await t.ensureVisible(list);
-    await settle(t, 3);
-    await fingerTap(t, list);
-    await settle(t, 4);
-    expect(Store.I.getString(granthViewKey), 'list');
+    expect(find.byKey(const ValueKey('set-granth-view'), skipOffstage: false), findsNothing);
+    expect(find.byKey(const ValueKey('set-granth-view-list'), skipOffstage: false), findsNothing);
+    expect(Store.I.getString(granthViewKey), 'folders');
     AppNav.I.go('#/granths');
     await settle(t, 10);
     expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
-    expect(find.byType(FolderRow), findsNothing, reason: 'the list view now');
+    expect(Store.I.getString(granthViewKey), 'folders');
+    expect(granthViewMode(), 'folders');
   });
 }

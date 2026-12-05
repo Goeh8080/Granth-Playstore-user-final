@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/main.dart';
@@ -40,7 +40,10 @@ Future<void> until(bool Function() ok, [int ms = 3000]) async {
 }
 
 void main() {
-  setUp(setUpApp);
+  setUp(() async {
+    await setUpApp();
+    await enableOfflineFiles();
+  });
 
   group('live page count', () {
     test('at start-up the count is the real number of saved files (folder listing), before any download', () async {

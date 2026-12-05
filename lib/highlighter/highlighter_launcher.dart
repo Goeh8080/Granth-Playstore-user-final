@@ -9,6 +9,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 
 import '../services/image_cache.dart';
+import '../services/catalog_store.dart';
 import '../services/native_bridge.dart';
 import '../services/storage.dart';
 import '../state/toast.dart';
@@ -76,7 +77,7 @@ class HighlighterLauncher {
       final n = await (net ?? _checkNet)();
       srv.notice = () => highlighterNotice(allCached: srv.allCached, online: n.online, wifiOnlyWaiting: n.wifiOnlyWaiting, prefetch: srv.prefetch.value, missed: srv.missedOffline.value);
       // First open: save OCR / scan libraries for offline use (the page also fetches on demand).
-      if (n.online && !n.wifiOnlyWaiting && !srv.allCached) unawaited(srv.prefetchAll());
+      if (n.online && !n.wifiOnlyWaiting && !srv.allCached && CatalogStore.offlineModeOn()) unawaited(srv.prefetchAll());
       final ok = await (launch ?? ((u, k) => NativeBridge.openHighlighter(u, keepAwake: k)))(origin.toString(), keepAwake ?? UiPrefs.I.keepAwake);
       if (!ok) Toast.show('Photo Highlighter नहीं खुल सका');
     } catch (_) {

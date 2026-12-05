@@ -1,5 +1,5 @@
 // Public §25 projection; app mounts it only behind the production rollout gate and capabilities.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../ai/quiz_v2.dart';
 import '../theme/colors.dart';
 import 'common.dart';

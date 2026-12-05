@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/main.dart';
@@ -57,7 +57,10 @@ Future<void> drain(CatalogStore s) async {
 }
 
 void main() {
-  setUp(setUpApp);
+  setUp(() async {
+    await setUpApp();
+    await enableOfflineFiles();
+  });
 
   test('full download: every granth + praman picture, deduplicated', () async {
     final s = CatalogStore.I..debugSetCatalog(pictureCatalog());

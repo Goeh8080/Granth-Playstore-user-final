@@ -12,7 +12,10 @@ import 'offline_test.dart' show FakeNet, pictureCatalog;
 import 'round4_test.dart' show SlowApi, until;
 
 void main() {
-  setUp(setUpApp);
+  setUp(() async {
+    await setUpApp();
+    await enableOfflineFiles();
+  });
 
   CatalogStore make(Set<String> disk, {Stream<List<ConnectivityResult>>? net}) {
     final s = CatalogStore(connectivity: net ?? const Stream.empty())..debugSetCatalog(pictureCatalog(extra: 10));

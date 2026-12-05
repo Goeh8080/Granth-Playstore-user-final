@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../widgets/search_suggest.dart';
 
 import '../models/models.dart';
 import '../models/structure.dart';
 import '../services/catalog_store.dart';
 import '../services/storage.dart';
+import '../services/firebase_bridge.dart';
 import '../services/remote_config.dart';
 import '../services/content_manifest.dart';
 import '../services/media_manifest.dart';
@@ -30,7 +31,7 @@ import '../widgets/overlays.dart';
 import '../widgets/granth_view_setting.dart';
 import 'granths_screen.dart';
 
-export '../widgets/granth_view_setting.dart' show granthViewKey, granthViewMode, granthViewChanged, setGranthView;
+export '../widgets/granth_view_setting.dart' show granthViewKey, granthViewMode, granthViewChanged, setGranthView, storedGranthView, granthViewStoreKey;
 
 /// Round 10 — the folder levels of the Granth tab (omma-style structure, built natively):
 ///
@@ -486,11 +487,10 @@ class _RootGranthsState extends State<_RootGranths> {
       ]);
 }
 
-/// t478 — the one-time "फ़ोल्डर / सभी ग्रंथ" question. It lives in the app shell (not in the
-/// Granth tab), so a new install is asked on the first screen after sign-in, whichever tab it
-/// opens on (the app opens on the dashboard). It asks again on a later frame if the popup was
-/// lost (another popup on top, splash, sign-in) until a choice is saved; once saved
-/// it never asks again (the saved choice, `granth-view-mode`, is the only mark — as before). An admin-forced view skips it.
+/// The one-time "फ़ोल्डर / सभी ग्रंथ" question. It is asked the first time the Granth tab
+/// opens after login (not on the dashboard). It asks again on a later frame if the popup was
+/// lost (another popup on top, splash, sign-in) until a choice is saved; once saved per
+/// account it never asks again and cannot be changed later. An admin-forced view skips it.
 class GranthViewAsker extends StatefulWidget {
   const GranthViewAsker({super.key});
   @override
@@ -505,6 +505,8 @@ class _GranthViewAskerState extends State<GranthViewAsker> {
   void initState() {
     super.initState();
     RemoteConfig.I.addListener(_cfg);
+    FirebaseBridge.I.addListener(_accountOrNav);
+    AppNav.I.addListener(_accountOrNav);
     // A slow phone may open the saved settings a moment late: decide only once they are
     // there, so a choice made earlier is never asked again.
     if (Store.I.persistent) {
@@ -514,12 +516,22 @@ class _GranthViewAskerState extends State<GranthViewAsker> {
     }
   }
 
+  void _accountOrNav() {
+    if (mounted) _schedule();
+  }
+
   void _prefsReady() {
     Store.I.adopted.removeListener(_prefsReady);
     if (mounted) _schedule();
   }
 
-  bool get _needsChoice => RemoteConfig.I.uiGranthViewMode == null && Store.I.getString(granthViewKey) == null;
+  bool get _onGranths {
+    final h = AppNav.I.hash;
+    return h.startsWith('#/granths') || h == '#/granths';
+  }
+
+  bool get _needsChoice => RemoteConfig.I.uiGranthViewMode == null && storedGranthView() == null && _onGranths;
+
 
   void _schedule() {
     if (!_needsChoice || _asking) return;
@@ -548,6 +560,8 @@ class _GranthViewAskerState extends State<GranthViewAsker> {
   @override
   void dispose() {
     RemoteConfig.I.removeListener(_cfg);
+    FirebaseBridge.I.removeListener(_accountOrNav);
+    AppNav.I.removeListener(_accountOrNav);
     Store.I.adopted.removeListener(_prefsReady);
     _retry?.cancel();
     super.dispose();

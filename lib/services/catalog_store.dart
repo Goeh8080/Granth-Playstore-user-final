@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import '../ai/quiz_v2_flow.dart';
 
@@ -282,16 +283,16 @@ class CatalogStore extends ChangeNotifier {
     _listen();
     _watchSaves();
     if (online) {
-      // Saved lists on the phone: the full download (with its silent repair check) starts
-      // at once, while the lists are fetched again; new pages from the sync follow.
+      // Lists / manifest always refresh. File downloads run only after the user
+      // taps Settings → App offline करें.
       final early = hasData;
-      if (early) savePages(verify: true);
+      if (early && offlineModeOn()) savePages(verify: true);
       final changed = await sync();
-      if (hasData) {
+      if (hasData && offlineModeOn()) {
         if (!early) {
           savePages(verify: true);
         } else if (changed) {
-          savePages();
+          savePages(verify: true);
         }
       }
     } else if (hasData) {
@@ -317,13 +318,13 @@ class CatalogStore extends ChangeNotifier {
         _net = r;
         // "Download only on WiFi": the waiting download starts when WiFi comes back, and a
         // running background download stops when the phone leaves WiFi.
-        if (now && online && !wasWifi && onWifi && _wifiOnly() && hasData) savePages();
+        if (now && online && !wasWifi && onWifi && _wifiOnly() && hasData && offlineModeOn()) savePages();
         if (wasWifi && !onWifi && _wifiOnly() && _saveActive && !images.manual) stopSave();
         if (now && !online) {
           online = true;
           notifyListeners();
           onReconnect?.call();
-          sync().then((_) => savePages());
+          sync().then((_) { if (offlineModeOn()) savePages(verify: true); });
         } else if (!now && online) {
           online = false;
           status = syncedAt != null ? SyncStatus.offline : SyncStatus.error;
@@ -348,7 +349,11 @@ class CatalogStore extends ChangeNotifier {
   @visibleForTesting
   bool Function() autoSyncOn = () => Store.I.getString(Store.kAutoSync) != '0';
   bool _wifiOnly() => Store.I.getString(Store.kWifiOnly) == '1';
-  static bool autoDownloadOn() => Store.I.getString(Store.kAutoDownload) != '0';
+  /// File downloads only after Settings → App offline करें (off for everyone until then).
+  static bool offlineModeOn() => Store.I.getString(Store.kOfflineMode) == '1';
+
+  /// Kept as an alias: older call sites meant "background file download is allowed".
+  static bool autoDownloadOn() => offlineModeOn();
 
   /// For tests: pretend the phone is on these networks.
   @visibleForTesting
@@ -359,21 +364,20 @@ class CatalogStore extends ChangeNotifier {
 
   bool _foreground = true;
 
-  /// Light background sync: fetch the lists quietly (no "सिंक हो रहा है" flash), then
-  /// download only what is new or still missing. Skipped while another sync is running,
-  /// while the app is in the background, or offline.
+  /// Light background sync: fetch the lists, manifest and metadata quietly (no "सिंक हो रहा है"
+  /// flash). File downloads run only when offline mode is on (new, missing, or changed pages).
   Future<void> autoSync() async {
     if (!online || !_foreground || _syncing != null || !autoSyncOn()) return;
     final changed = await sync(silent: true);
     if (!hasData) return;
-    if (changed || (!_saveActive && savedPages < _all.length)) savePages();
+    if (offlineModeOn() && (changed || (!_saveActive && savedPages < _all.length))) savePages();
   }
 
   /// Retry button on the home screen.
   Future<void> retry() async {
     online = true;
     await sync();
-    if (hasData) savePages();
+    if (hasData && offlineModeOn()) savePages(verify: true);
   }
 
   DateTime _lastResume = DateTime.now();
@@ -629,14 +633,46 @@ class CatalogStore extends ChangeNotifier {
   @visibleForTesting
   Duration minManualShow = const Duration(milliseconds: 900);
 
-  /// सिंक button (`sync().then(savePages)` in the original): fetch the lists again, then
-  /// check every saved picture and download anything missing or damaged.
+  /// सिंक button: refresh catalog, lists, manifest and content metadata.
+  /// File downloads run only when the user has turned offline mode on: then sync
+  /// also verifies already-saved pictures and fetches newly added or changed ones.
   Future<void> manualSync() async {
     images = images.copyWith(running: true, manual: true, checking: true, checked: 0);
     online = true; // like the original button: always try the network
     notifyListeners();
     await sync();
+    if (offlineModeOn()) {
+      savePages(verify: true, manual: true);
+    } else {
+      images = images.copyWith(running: false, checking: false, manual: true);
+      notifyListeners();
+    }
+  }
+
+  /// Opt in to offline file downloads and start (or resume) the full library save.
+  void startOfflineDownload() {
+    Store.I.setString(Store.kOfflineMode, '1');
+    notifyListeners();
     savePages(verify: true, manual: true);
+  }
+
+  /// Total size of saved pictures (and the highlighter cache, if present) on disk.
+  static int offlineBytes() {
+    var n = 0;
+    void add(String path) {
+      final d = Directory(path);
+      if (!d.existsSync()) return;
+      for (final e in d.listSync(recursive: true, followLinks: false)) {
+        if (e is File) {
+          try {
+            n += e.lengthSync();
+          } catch (_) {}
+        }
+      }
+    }
+    add(Store.I.imagesDir);
+    add('${Store.I.root.path}/highlighter');
+    return n;
   }
 
   /// Pages downloaded at the same time (the original: 6).
@@ -818,7 +854,7 @@ class CatalogStore extends ChangeNotifier {
     markOffline(granths.where((e) => _granthPaths(e).every(_saved.contains)).map((e) => e.id));
     notifyListeners();
     if (done >= all.length) {
-      if (!manual) unawaited(revalidate());
+      if (offlineModeOn()) unawaited(revalidate());
     }
   }
 
@@ -844,7 +880,7 @@ class CatalogStore extends ChangeNotifier {
   /// check — they have new names in the lists. Quiet: nothing shows unless pages re-download.
   Future<int> revalidate({bool force = false}) async {
     if (_revalidating || !online || !hasData || _saveActive) return 0;
-    if ((_wifiOnly() && !onWifi) || !autoDownloadOn()) return 0;
+    if ((_wifiOnly() && !onWifi) || !offlineModeOn()) return 0;
     final last = int.tryParse(Store.I.getString(kRevalidatedAt) ?? '');
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!force && last != null && now - last < revalidateEvery.inMilliseconds) return 0;

@@ -3,7 +3,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/screens/granths_screen.dart';
 import 'package:granthprabandhan/screens/login_screen.dart';
@@ -29,6 +29,7 @@ void main() {
   tearDown(() => RemoteConfig.I.uiGranthViewMode = null);
 
   Future<void> boot(WidgetTester t, {ThemeData? theme}) async {
+    AppNav.I.go('#/granths');
     await t.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(MaterialApp(

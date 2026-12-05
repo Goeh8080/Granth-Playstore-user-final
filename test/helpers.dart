@@ -35,6 +35,9 @@ Catalog sampleCatalog() => Catalog(
 /// The structure file the APK ships (read from disk: tests have no asset bundle at this point).
 Structure shippedStructure() => Structure.parse(File('assets/structure/structure.json').readAsStringSync());
 
+/// Turns on file downloads (Settings → App offline करें) for tests of the downloader.
+Future<void> enableOfflineFiles() => Store.I.setString(Store.kOfflineMode, '1');
+
 Future<void> setUpApp() async {
   Shelves.use(shippedStructure());
   SharedPreferences.setMockInitialValues({});

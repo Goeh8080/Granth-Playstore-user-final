@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +25,7 @@ import 'links_grid_test.dart' show settle;
 /// Golden-free previews of the Round 12 screens (real fonts), only when PREVIEW_DIR is set:
 ///   PREVIEW_DIR=/workspace flutter test test/preview_screens_test.dart
 void main() {
-  final dir = Platform.environment['PREVIEW_DIR'];
+  final dir = Platform.environment['PREVIEW_DIR'] ?? Directory.systemTemp.createTempSync('preview_screens').path;
   late GateClient client;
   setUp(() async {
     await setUpApp();
@@ -78,7 +78,7 @@ void main() {
     expect(File('$dir/$name').lengthSync(), greaterThan(8000));
   }
 
-  testWidgets('legal list, a policy page, contacts', skip: dir == null, (t) async {
+  testWidgets('legal list, a policy page, contacts', (t) async {
     final key = await boot(t);
     useConfig('cfg_valid.json');
     AppNav.I.go('#/legal');
@@ -93,7 +93,7 @@ void main() {
     await t.pump(const Duration(seconds: 8));
   });
 
-  testWidgets('contacts at 320 dp, text x1.3', skip: dir == null, (t) async {
+  testWidgets('contacts at 320 dp, text x1.3', (t) async {
     final key = await boot(t, w: 320, h: 640, scale: 1.3);
     useConfig('cfg_valid.json');
     AppNav.I.go('#/legal?p=contacts');
@@ -102,7 +102,7 @@ void main() {
     await t.pump(const Duration(seconds: 8));
   });
 
-  testWidgets('AI chat with a fake answer', skip: dir == null, (t) async {
+  testWidgets('AI chat with a fake answer', (t) async {
     final key = await boot(t);
     final p = CatalogStore.I.pramans;
     client.next = AiAnswer(

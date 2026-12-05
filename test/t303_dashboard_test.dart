@@ -1,7 +1,8 @@
 // t303: Dashboard auto-sync/download card + notifications card.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/screens/dashboard_screen.dart';
+import 'package:granthprabandhan/services/catalog_store.dart';
 import 'package:granthprabandhan/services/notification_log.dart';
 import 'package:granthprabandhan/services/storage.dart';
 import 'package:granthprabandhan/state/router.dart';
@@ -22,19 +23,16 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   }
 
-  testWidgets('sync card shows status, progress, last sync and toggles auto download', (t) async {
+  testWidgets('sync card shows status, last sync and a Sync button — no auto-download control', (t) async {
     await boot(t);
     expect(find.byKey(const ValueKey('dash-sync-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('dash-sync-last')), findsOneWidget);
     expect(find.textContaining('आख़िरी सिंक'), findsOneWidget);
-    expect(UiPrefs.I.autoDownload, isTrue);
-    await t.tap(find.byKey(const ValueKey('dash-auto-download-off')));
-    await t.pump();
-    expect(UiPrefs.I.autoDownload, isFalse);
-    expect(Store.I.getString(Store.kAutoDownload), '0', reason: 'same setting Settings uses');
-    await t.tap(find.byKey(const ValueKey('dash-auto-download-on')));
-    await t.pump();
-    expect(UiPrefs.I.autoDownload, isTrue);
+    expect(find.byKey(const ValueKey('dash-sync-now')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dash-auto-download-on')), findsNothing);
+    expect(find.byKey(const ValueKey('dash-auto-download-off')), findsNothing);
+    expect(find.text('अपने-आप डाउनलोड'), findsNothing);
+    expect(CatalogStore.offlineModeOn(), isFalse);
     expect(t.takeException(), isNull);
   });
 

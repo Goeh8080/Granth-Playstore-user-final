@@ -447,7 +447,8 @@ class PdfQueue extends ChangeNotifier {
     final back = online && !_wasOnline;
     _wasOnline = online;
     if (!online) return;
-    if (!CatalogStore.autoDownloadOn()) return; // Settings → auto download off: only on tap
+    // A PDF the user already asked for retries when the net returns. This is not
+    // a background library download and does not wait for "App offline करें".
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final j in waiting) {
       if (back || now - (j.finishedAt ?? 0) >= onlineRetryEvery.inMilliseconds) retry(j.id);

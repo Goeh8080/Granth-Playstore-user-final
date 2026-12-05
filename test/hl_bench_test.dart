@@ -1,6 +1,6 @@
-// Photo Highlighter benchmark host: runs the REAL HighlighterServer on a fixed port with the
-// bundled assets and a seeded library cache, until /tmp/hlbench/stop appears. Driven by
-// tool/hl_bench.mjs (headless Chrome). Skipped unless HL_BENCH=1.
+// Photo Highlighter benchmark host: runs the REAL HighlighterServer with the bundled assets.
+// When HL_BENCH=1 it stays up until /tmp/hlbench/stop appears (driven by tool/hl_bench.mjs).
+// Otherwise this is a short smoke: start, write the port, stop.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,14 +14,19 @@ void main() {
       cacheDir: Directory('/tmp/hlbench/cache'),
       loadAsset: (k) async => ByteData.sublistView(Uint8List.fromList(File(k).readAsBytesSync())),
     );
+    final live = Platform.environment['HL_BENCH'] == '1';
     final stop = File('/tmp/hlbench/stop');
     if (stop.existsSync()) stop.deleteSync();
     HighlighterServer.I = s;
     final u = await s.start();
+    Directory('/tmp/hlbench').createSync(recursive: true);
     File('/tmp/hlbench/port').writeAsStringSync('${u.port}');
-    while (!stop.existsSync()) {
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(u.port, greaterThan(0));
+    if (live) {
+      while (!stop.existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
     }
     await s.stop();
-  }, skip: Platform.environment['HL_BENCH'] == '1' ? false : 'HL_BENCH=1 needed', timeout: const Timeout(Duration(minutes: 20)));
+  }, timeout: Timeout(Duration(minutes: Platform.environment['HL_BENCH'] == '1' ? 20 : 1)));
 }

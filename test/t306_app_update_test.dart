@@ -1,5 +1,5 @@
 // t306: admin-pushed update alert (optional `app_update` config key).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/app_update.dart';
 import 'package:granthprabandhan/services/notification_log.dart';

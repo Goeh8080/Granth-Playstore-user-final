@@ -19,6 +19,21 @@ void main() {
 
   testWidgets('offline granth PDF benchmark', (tester) async {
     await tester.runAsync(loadFonts);
+    if (!ok) {
+      final outDir = Directory.systemTemp.createTempSync('pdf_bench');
+      final out = '${outDir.path}/out.pdf';
+      final specs = [
+        PdfSpec(title: 'परीक्षण', subtitle: 'ग्रंथ', body: 'यह एक छोटा परीक्षण पेज है।', meta: '', cover: false, topicCover: false),
+      ];
+      final sw = Stopwatch()..start();
+      final size = await tester.runAsync(() => BookPdfBuilder().buildToFile(specs, PdfStyle.fill90, out));
+      sw.stop();
+      // ignore: avoid_print
+      print('PDFBENCH fixture specs=${specs.length} ms=${sw.elapsedMilliseconds} size=$size');
+      expect(size, greaterThan(0));
+      expect(File(out).existsSync(), isTrue);
+      return;
+    }
     final pramans = load('getPramans').map(Praman.new).toList();
     final granths = load('getGranths').map(Granth.new).toList();
     final ids = (Platform.environment['GRANTH_BENCH_IDS'] ?? '7,82,40').split(',');
@@ -42,5 +57,5 @@ void main() {
         print('PDFBENCH granth=$id style=${style.name} specs=${specs.length} ms=${sw.elapsedMilliseconds} size=${((size ?? 0) / 1048576).toStringAsFixed(1)}MB');
       }
     }
-  }, skip: !ok, timeout: const Timeout(Duration(minutes: 10)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }

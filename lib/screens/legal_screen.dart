@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,6 +6,7 @@ import '../ai/chat_controller.dart';
 import '../config.dart';
 import '../legal/legal_pages.dart';
 import '../services/file_actions.dart';
+import '../services/content_manifest.dart';
 import '../services/remote_config.dart';
 import '../state/router.dart';
 import '../state/toast.dart';
@@ -276,7 +277,7 @@ class ContactsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final dx = panelDx();
     return ListenableBuilder(
-      listenable: RemoteConfig.I,
+      listenable: Listenable.merge([RemoteConfig.I, ContentManifest.I]),
       builder: (context, _) {
         final rc = RemoteConfig.I;
         final list = rc.contacts;

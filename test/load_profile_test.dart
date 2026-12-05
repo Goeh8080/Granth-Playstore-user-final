@@ -25,10 +25,32 @@ class Completer0 {
   final future = Future<Catalog>.delayed(const Duration(hours: 1));
 }
 
+String _wrapListFile(String path) => jsonEncode({'success': true, 'data': jsonDecode(File(path).readAsStringSync())});
+
+String _topicsFromPramans() {
+  final raw = jsonDecode(File('test/fixtures/pramans_823.json').readAsStringSync()) as List;
+  final seen = <String, Map<String, dynamic>>{};
+  for (final p in raw) {
+    if (p is! Map) continue;
+    final id = (p['topic_id'] ?? '').toString();
+    if (id.isEmpty) continue;
+    seen[id] = {'id': id, 'title': p['topic_title'] ?? '', 'description': '', 'position': '0'};
+  }
+  return jsonEncode({'success': true, 'data': seen.values.toList()});
+}
+
 void main() {
   final dir = Directory(Platform.environment['GRANTH_BENCH'] ?? '/tmp/bench');
   final ok = ['getTopics', 'getGranths', 'getPramans'].every((n) => File('${dir.path}/$n.json').existsSync());
-  String body(String n) => File('${dir.path}/$n.json').readAsStringSync();
+  String body(String n) {
+    if (ok) return File('${dir.path}/$n.json').readAsStringSync();
+    return switch (n) {
+      'getTopics' => _topicsFromPramans(),
+      'getGranths' => _wrapListFile('test/fixtures/granths_104.json'),
+      _ => _wrapListFile('test/fixtures/pramans_823.json'),
+    };
+  }
+
 
   test('data loading profile (real catalog)', () async {
     await setUpApp();
@@ -84,20 +106,29 @@ void main() {
       // ignore: avoid_print
       print('PROFILE granth-view granth=${g.id} pramans=${rows.length} filter+order=${t.elapsedMicroseconds / 1000}ms');
     }
-  }, skip: ok ? false : 'no /tmp/bench data');
+  });
 
   // Whole library from the real server into an empty phone (GRANTH_E2E=1 also needed).
   test('full download profile (real server)', () async {
     await setUpApp();
-    HttpOverrides.global = null;
+    final live = ok && Platform.environment['GRANTH_E2E'] == '1';
+    if (live) HttpOverrides.global = null;
     final cat = parseCatalog([body('getTopics'), body('getGranths'), body('getPramans'), 1]);
     final s = CatalogStore(api: _Never(), connectivity: const Stream.empty());
     CatalogStore.I = s;
     s.debugSetCatalog(cat);
     s.pageNotice = (_, _) async {};
+    if (!live) {
+      s.fetchPage = (path) async {
+        File(ImageStore.I.fileFor(path).path)
+          ..parent.createSync(recursive: true)
+          ..writeAsBytesSync(List.filled(64, 1));
+        return true;
+      };
+    }
     final total = s.allPages;
     final t = Stopwatch()..start();
-    s.savePages();
+    s.savePages(manual: true);
     var firstAt = -1;
     while (s.images.running || s.images.done < total) {
       if (firstAt < 0 && s.savedPages > 0) firstAt = t.elapsedMilliseconds;
@@ -109,7 +140,7 @@ void main() {
     // ignore: avoid_print
     print('PROFILE full-download pictures=${s.savedPages}/$total failed=${s.images.failed} total=${(ms / 1000).toStringAsFixed(1)}s first=${firstAt}ms size=${mb.toStringAsFixed(1)}MB (${(mb / (ms / 1000)).toStringAsFixed(1)} MB/s, workers=${CatalogStore.saveWorkers})');
     s.dispose();
-  }, skip: ok && Platform.environment['GRANTH_E2E'] == '1' ? false : 'GRANTH_E2E=1 + /tmp/bench needed', timeout: const Timeout(Duration(minutes: 15)));
+  }, timeout: const Timeout(Duration(minutes: 15)));
 }
 
 void unawaited0(Future<void> f) {}

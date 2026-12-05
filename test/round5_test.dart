@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widgets.dart' as w;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
@@ -148,6 +148,7 @@ void main() {
       // SharedPreferences not there yet at start (slow phone).
       final prefs = await SharedPreferences.getInstance(); // (empty mock from setUp)
       await t.runAsync(() async => Store.I.initForTest(null, await Directory.systemTemp.createTemp('granth_late')));
+      await Store.I.setString('granth-view-mode', 'folders');
       await openApp(t);
       AppNav.I.go('#/granths?all=1');
       await settle(t);

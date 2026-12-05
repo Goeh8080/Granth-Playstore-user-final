@@ -159,8 +159,26 @@ void main() {
     });
   });
 
-  // The live check against the deployed Worker (only with AI_LIVE=1; it is a real network call).
-  test('LIVE: real questions with real catalog candidates', skip: Platform.environment['AI_LIVE'] == null, timeout: const Timeout(Duration(seconds: 300)), () async {
+  // Against the deployed Worker when AI_LIVE=1; otherwise a local stand-in so the
+  // candidate + ask path still runs under `flutter test`.
+  test('LIVE: real questions with real catalog candidates', timeout: const Timeout(Duration(seconds: 300)), () async {
+    final live = Platform.environment['AI_LIVE'] != null;
+    HttpServer? local;
+    late AiClient client;
+    if (live) {
+      client = AiClient();
+    } else {
+      local = await HttpServer.bind('127.0.0.1', 0);
+      local.listen((req) async {
+        await utf8.decoder.bind(req).join();
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode({'answer': 'स्थानीय उत्तर', 'cited': [5], 'provider': 'test'}));
+        await req.response.close();
+      });
+      client = AiClient(endpoint: 'http://127.0.0.1:${local.port}/', timeout: const Duration(seconds: 5), backoff: const Duration(milliseconds: 10));
+    }
+    addTearDown(() async { await local?.close(force: true); });
     final ps = realPramans();
     final ix = buildIndex(rawDocsOf(ps));
     final byId = {for (final p in ps) int.parse(p.id): p};
@@ -169,7 +187,7 @@ void main() {
     for (final q in ['श्राद्ध क्यों नहीं करना चाहिए?', 'गीता ज्ञान दाता कौन है?', 'मूर्ति पूजा करना चाहिए या नहीं?']) {
       final cands = [for (final h in searchIndex(ix, q)) candidateOf(byId[h.id]!)];
       final sw = Stopwatch()..start();
-      final a = await AiClient().ask(q, const [], cands);
+      final a = await client.ask(q, const [], cands);
       sw.stop();
       if (a.cited.isNotEmpty) anyCited++;
       out

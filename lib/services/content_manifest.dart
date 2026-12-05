@@ -73,6 +73,44 @@ class LogoPackIcon {
   final String pack, target, url, sha256;
 }
 
+/// Manifest `sections.terms` (omitted when empty — use [bundled]).
+class TermsDoc {
+  const TermsDoc({this.title = kBundledTermsTitle, this.body = kBundledTermsBody, this.updatedAt = ''});
+  final String title;
+  final String body;
+  final String updatedAt;
+  bool get hasBody => body.trim().isNotEmpty;
+  static const bundled = TermsDoc();
+}
+
+const kBundledTermsTitle = 'नियम और शर्तें';
+
+const kBundledTermsBody = '''ग्रंथ प्रबंधन इस्तेमाल करके आप ये शर्तें मानते हैं। न मानें तो कृपया ऐप का उपयोग न करें।
+
+## 1. ऐप क्या है
+यह एक निःशुल्क, गैर-व्यावसायिक पाठक-ऐप है, जो सत ग्रंथों के प्रमाण (पन्नों के चित्र) सूचीबद्ध करता है और खोजने, पढ़ने, PDF बनाने और AI से प्रश्न पूछने की सुविधा देता है।
+
+## 2. आपकी ज़िम्मेदारी
+- ऐप का उपयोग कानूनी और सम्मानजनक ढंग से करें; “सामुदायिक/उपयोग दिशानिर्देश” मानें।
+- सामग्री का प्रयोग निजी अध्ययन और धार्मिक/शैक्षिक चर्चा के लिए करें। बिना अनुमति व्यावसायिक बिक्री या पुनर्प्रकाशन न करें।
+- ऐप के सर्वरों पर अत्यधिक अनुरोध भेजकर या उन्हें तोड़कर उन्हें नुक़सान न पहुँचाएँ।
+
+## 3. सामग्री
+ग्रंथों की सामग्री मूल लेखकों/प्रकाशकों की है और स्रोत कैटलॉग से ली गई है। विवरण “सामग्री और कॉपीराइट नीति” में है।
+
+## 4. उपलब्धता और बदलाव
+ऐप “जैसा है, जैसा उपलब्ध है” के आधार पर दिया गया है। सामग्री, सुविधाएँ और सर्वर बिना सूचना बदल या बंद हो सकते हैं। AI की सुविधा कभी भी रोकी जा सकती है।
+
+## 5. उत्तरदायित्व की सीमा
+कानून जितनी अनुमति देता है, उतना, ऐप के उपयोग से हुई किसी हानि, ग़लत उत्तर या सामग्री की अशुद्धि के लिए निर्माता उत्तरदायी नहीं होगा। विवरण “अस्वीकरण” में है।
+
+## 6. लागू कानून
+इन शर्तों पर भारत का कानून लागू होगा।
+
+## 7. संपर्क
+प्रश्न या शिकायत के लिए “शिकायत और संपर्क” देखें।
+''';
+
 class ParsedContent {
   const ParsedContent({
     this.schema = 1,
@@ -93,6 +131,8 @@ class ParsedContent {
     this.hasCounter = false,
     this.hasBhakti = false,
     this.hasPdfs = false,
+    this.terms,
+    this.hasTerms = false,
   });
 
   final int schema, revision;
@@ -108,6 +148,8 @@ class ParsedContent {
   final Map<String, LogoPackIcon> packIcons;
   final Map<String, List<ContentItem>> custom;
   final bool hasLogo, hasAarti, hasCounter, hasBhakti, hasPdfs;
+  final TermsDoc? terms;
+  final bool hasTerms;
 
   static const empty = ParsedContent();
 
@@ -236,6 +278,24 @@ ParsedContent? parseContentManifest(Object? raw) {
     }
   }
 
+  TermsDoc? terms;
+  var hasTerms = false;
+  final termsSec = _map(sections['terms']);
+  if (termsSec != null) {
+    hasTerms = true;
+    final s = _map(termsSec['settings']) ?? const {};
+    String str(Object? a, Object? b) {
+      final v = a ?? b;
+      return v is String ? v.trim() : '';
+    }
+    final title = str(termsSec['title'], s['title']);
+    final body = str(termsSec['body'], s['body']);
+    final updated = str(termsSec['updated_at'], s['updated_at']);
+    if (body.isNotEmpty) {
+      terms = TermsDoc(title: title.isEmpty ? kBundledTermsTitle : title, body: body, updatedAt: updated);
+    }
+  }
+
   final custom = <String, List<ContentItem>>{};
   sections.forEach((id, val) {
     if (!id.startsWith('x_') || val is! Map) return;
@@ -264,6 +324,8 @@ ParsedContent? parseContentManifest(Object? raw) {
     hasCounter: counter != null,
     hasBhakti: bb != null,
     hasPdfs: pdfs != null,
+    terms: terms,
+    hasTerms: hasTerms,
   );
 }
 
@@ -345,6 +407,9 @@ class ContentManifest extends ChangeNotifier {
 
   List<BhaktiBookCfg> books() => current.books;
 
+  /// Live `sections.terms`, or the bundled fallback when the section is omitted / empty.
+  TermsDoc termsDoc() => (current.hasTerms && current.terms != null && current.terms!.hasBody) ? current.terms! : TermsDoc.bundled;
+
   List<ContentItem> aartiSlots() => current.aartiItems;
 
   List<ContentItem> bhaktiAudioItems() => current.bhaktiItems.where((e) => e.audio != null || (e.streamUrl != null && e.streamUrl!.isNotEmpty)).toList();
@@ -364,6 +429,7 @@ class ContentManifest extends ChangeNotifier {
         logoMode: logoMode ?? m.logoMode,
         logoPack: logoPack ?? m.logoPack,
         hasLogo: false,
+        terms: m.terms, hasTerms: m.hasTerms,
       );
       changed = true;
     }
@@ -381,6 +447,7 @@ class ContentManifest extends ChangeNotifier {
             if (d.url != null) ContentItem(id: d.id, title: d.id, image: ContentFile(id: d.id, url: d.url!)),
         ],
         hasCounter: false,
+        terms: m.terms, hasTerms: m.hasTerms,
       );
       changed = true;
     }
@@ -398,6 +465,7 @@ class ContentManifest extends ChangeNotifier {
             ContentItem(id: canonAartiId(a.id), title: a.title, text: a.time, streamUrl: a.streamUrl, youtubeUrl: a.youtubeUrl, file: a.asset),
         ],
         hasBhakti: false,
+        terms: m.terms, hasTerms: m.hasTerms,
       );
       changed = true;
     }
@@ -410,6 +478,7 @@ class ContentManifest extends ChangeNotifier {
         hasLogo: m.hasLogo, hasAarti: m.hasAarti, hasCounter: m.hasCounter, hasBhakti: m.hasBhakti,
         granthPdfs: granthPdfs,
         hasPdfs: false,
+        terms: m.terms, hasTerms: m.hasTerms,
       );
       changed = true;
     }

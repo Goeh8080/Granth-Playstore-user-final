@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show MaterialScrollBehavior;
+import 'package:material_ui/material_ui.dart' show MaterialScrollBehavior;
 import 'package:flutter/widgets.dart';
 
 /// Finger scrolling with a bounded range: a flick can carry the list at most [kMaxFling] px/s,

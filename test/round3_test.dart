@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
 import 'package:granthprabandhan/models/models.dart';
@@ -47,6 +47,7 @@ PdfJob pjob(String id, {PdfPhase phase = PdfPhase.waiting, int percent = 0}) => 
 void main() {
   setUp(() async {
     await setUpApp();
+    await enableOfflineFiles();
     PdfQueue.I.debugReset();
     PdfNotify.I.debugReset();
     PdfNotify.I.call = (m, a) async {};

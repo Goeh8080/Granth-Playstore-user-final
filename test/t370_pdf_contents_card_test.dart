@@ -3,7 +3,7 @@
 // captured in strips (one GPU picture is limited to ~4096 px) and made like every other PDF.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/services/card_pdf.dart';
 import 'package:granthprabandhan/services/catalog_store.dart';

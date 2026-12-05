@@ -38,7 +38,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.7
+          flutter-version: 3.50.2
           cache: true
 
       - name: Cache pub
@@ -255,7 +255,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.7
+          flutter-version: 3.50.2
           cache: true
       - name: Enable Windows desktop (platform folder is committed; created only if missing)
         shell: bash
@@ -288,7 +288,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.7
+          flutter-version: 3.50.2
           cache: true
       - name: iOS platform folder (committed; created only if missing)
         run: |

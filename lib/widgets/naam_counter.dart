@@ -173,19 +173,26 @@ class CounterPage extends StatelessWidget {
                 top: false,
                 child: LayoutBuilder(builder: (context, c) {
                   final pageW = c.maxWidth;
-                  return SingleChildScrollView(
-                    child: Column(children: [
-                      _TopBar(dark: dark, pageWidth: pageW),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                        child: _Frame(dark: dark),
+                  return Column(children: [
+                    _TopBar(dark: dark, pageWidth: pageW),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: LayoutBuilder(builder: (context, inner) {
+                          final w = inner.maxWidth;
+                          final h = w * 1.2;
+                          final frame = _Frame(dark: dark);
+                          if (h <= inner.maxHeight) return Center(child: frame);
+                          // Short surfaces: scale the 1.2× panel as a unit so the button stays on-screen.
+                          return FittedBox(fit: BoxFit.contain, child: SizedBox(width: w, height: h, child: frame));
+                        }),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-                        child: Center(child: _CounterPill(dark: dark, pageWidth: pageW, onTap: () => _tick(dark))),
-                      ),
-                    ]),
-                  );
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 46),
+                      child: Center(child: _CounterPill(dark: dark, pageWidth: pageW, onTap: () => _tick(dark))),
+                    ),
+                  ]);
                 }),
               ),
             ),
@@ -390,16 +397,16 @@ class _Frame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Panel hugs its content: small gaps, hero ~38% and logos ~32% of panel width,
-    // so the height lands near 1.2× width with no empty bands.
+    // Fixed 1.2× width; leftover height is split above the hero and below row 2.
     return LayoutBuilder(builder: (context, c) {
       final w = c.maxWidth;
       const padH = 8.0;
-      const padTop = 14.0;
-      const padBot = 14.0;
+      const padTop = 10.0;
+      const padBot = 10.0;
       const gapHero = 12.0;
       const divPadV = 5.0;
       const divLine = 1.0;
+      final panelH = w * 1.2;
       final innerW = math.max(0.0, w - padH * 2);
       var hero = w * 0.38;
       var logo = math.min(w * 0.325, math.max(0.0, (innerW - 6) / 3));
@@ -422,14 +429,14 @@ class _Frame extends StatelessWidget {
               borderRadius: BorderRadius.circular(3),
               border: Border.all(color: dark ? innerRing : GColors.goldLight, width: 0.9),
             ),
-            child: Stack(children: [
+            child: Stack(fit: StackFit.expand, children: [
               if (dark) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _GlarePainter()))),
               const Positioned.fill(child: _Corners()),
               Padding(
                 padding: const EdgeInsets.fromLTRB(padH, padTop, padH, padBot),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
+                    const Spacer(),
                     Center(
                       child: SizedBox.square(
                         key: const ValueKey('counter-hero'),
@@ -447,6 +454,7 @@ class _Frame extends StatelessWidget {
                       ),
                     ),
                     SizedBox(height: logo, child: _DeityRow(start: 3, size: logo)),
+                    const Spacer(),
                   ],
                 ),
               ),
@@ -454,7 +462,7 @@ class _Frame extends StatelessWidget {
           ),
         ),
       );
-      return KeyedSubtree(key: const ValueKey('counter-frame'), child: panel);
+      return SizedBox(width: w, height: panelH, child: KeyedSubtree(key: const ValueKey('counter-frame'), child: panel));
     });
   }
 }
@@ -605,36 +613,10 @@ class _DeityRow extends StatelessWidget {
           key: ValueKey('counter-logo-${start + i}'),
           width: size,
           height: size,
-          child: Stack(fit: StackFit.expand, children: [
-            _CfgImg(url: row[i].url, asset: row[i].asset, fit: BoxFit.contain),
-            const IgnorePointer(child: CustomPaint(painter: _LogoGlossPainter())),
-          ]),
+          child: _CfgImg(url: row[i].url, asset: row[i].asset, fit: BoxFit.contain),
         ),
     ]);
   }
-}
-
-/// Slight glossy sheen on each logo, top-left to bottom-right.
-class _LogoGlossPainter extends CustomPainter {
-  const _LogoGlossPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(size.shortestSide * 0.08)));
-    final shader = const LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0x33FFFFFF), Color(0x00FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
-      stops: [0.0, 0.28, 0.45, 0.7],
-    ).createShader(rect);
-    canvas.drawRect(rect, Paint()..shader = shader);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _CfgImg extends StatelessWidget {

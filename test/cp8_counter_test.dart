@@ -108,12 +108,16 @@ void main() {
       expect(l0.width / frame.width, inInclusiveRange(0.30, 0.34), reason: 'each logo ~31–33% of panel width');
       expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-1'))).width, 0.5));
       expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-5'))).width, 0.5));
-      expect(frame.height / frame.width, closeTo(1.2, 0.15), reason: 'panel is nearly square (~1.2× width)');
+      expect(frame.height / frame.width, closeTo(1.2, 0.03), reason: 'panel is ~1.2× width');
       expect(l0.top - hero.bottom, lessThan(l0.height * 0.45), reason: 'row 1 sits tight under the hero');
       expect(l3.top - l0.bottom, lessThan(l0.height * 0.45), reason: 'divider gap is tight');
-      expect(frame.bottom - l3.bottom, lessThan(28), reason: 'panel ends just after row 2');
+      expect(hero.top - frame.top, inInclusiveRange(12, 40), reason: 'breathing room above the hero');
+      expect(frame.bottom - l3.bottom, inInclusiveRange(12, 40), reason: 'breathing room below row 2');
       expect(count.width / screen.width, closeTo(0.40, 0.04), reason: 'count box ~40% of screen width');
       expect(add.width / screen.width, closeTo(0.42, 0.04), reason: 'Counter button ~42% of screen width');
+      expect(screen.height - add.bottom, inInclusiveRange(36, 56), reason: 'button ~40–50dp above the safe area');
+      final mid = (count.bottom + add.top) / 2;
+      expect(frame.center.dy, closeTo(mid, 16), reason: 'panel is vertically centered between the top row and the button');
       GIcon iconOf() => t.widget<GIcon>(find.descendant(of: find.byKey(const ValueKey('counter-sound')), matching: find.byType(GIcon)));
       expect(iconOf().name, 'volume-2');
       await t.tap(find.byKey(const ValueKey('counter-sound')));

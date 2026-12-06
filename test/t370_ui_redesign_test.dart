@@ -42,6 +42,7 @@ void main() {
     await t.runAsync(loadFonts);
     await t.binding.setSurfaceSize(Size(390, h));
     addTearDown(() => t.binding.setSurfaceSize(null));
+    UiPrefs.I.taskbar = true;
     await t.pumpWidget(RepaintBoundary(key: key, child: const GranthApp(splash: false, links: false)));
     await settle(t, 8);
     AppNav.I.go('#/granths');
@@ -78,8 +79,9 @@ void main() {
       expect(find.byType(IconV3Box), findsWidgets);
       // counts come from the catalog
       expect(find.textContaining('ग्रंथ'), findsWidgets);
-      // the app's own bottom bar and the Ask Tatv AI button stay
-      expect(find.byKey(const ValueKey('ask-ai-fab')), findsOneWidget);
+      // Tatv AI lives on the bottom nav, not as a FAB.
+      expect(find.byKey(const ValueKey('ask-ai-fab')), findsNothing);
+      expect(find.byKey(const ValueKey('tab-ai')), findsOneWidget);
       final err = t.takeException();
       if (err is FlutterError) debugPrint(err.toStringDeep());
       expect(err, isNull);

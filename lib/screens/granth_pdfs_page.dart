@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/admin_media.dart';
@@ -16,6 +17,7 @@ import '../widgets/ebook_reader.dart';
 import '../widgets/granth_image.dart' show displayDecodeWidth;
 import '../widgets/panel.dart';
 import 'bhakti_bodh.dart' show GurujiBook;
+import '../theme/ios_transitions.dart';
 
 /// Drawer entry under भक्ति बोध: a 3×3 grid of framed Granth PDF covers, shown inside HomeShell.
 class GranthPdfsPage extends StatefulWidget {
@@ -43,26 +45,44 @@ List<GranthPdfCfg> granthPdfItems() {
 
 class _GranthPdfsPageState extends State<GranthPdfsPage> {
   final Map<String, double> _progress = {};
+  final Map<String, CancelToken> _tokens = {};
   String _q = '';
+
+  void _cancelDownload(String id) {
+    final t = _tokens.remove(id);
+    if (t != null && !t.isCancelled) t.cancel('user');
+  }
+
+  @override
+  void dispose() {
+    for (final t in _tokens.values) {
+      if (!t.isCancelled) t.cancel('user');
+    }
+    _tokens.clear();
+    super.dispose();
+  }
 
   Future<void> _open(GranthPdfCfg g) async {
     if (_progress.containsKey(g.id)) return;
     final fileName = _fileName(g);
     final f = File('${Store.I.root.path}/ebooks/granth-pdfs/$fileName');
     if (!f.existsSync()) {
+      final token = CancelToken();
+      _tokens[g.id] = token;
       setState(() => _progress[g.id] = 0);
-      final err = await downloadEbookPdf(url: g.url, dest: f, onProgress: (p) {
+      final err = await downloadEbookPdf(url: g.url, dest: f, cancelToken: token, onProgress: (p) {
         if (mounted) setState(() => _progress[g.id] = p);
       });
+      _tokens.remove(g.id);
       if (!mounted) return;
       setState(() => _progress.remove(g.id));
       if (err != null) {
-        Toast.show(err);
+        if (err != kEbookDownloadCancelled) Toast.show(err);
         return;
       }
     }
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(granthRoute(
       builder: (_) => EbookReaderPage(
         key: ValueKey('ebook-reader-$fileName'),
         book: GurujiBook(g.title, fileName, remoteUrl: g.url, coverUrl: g.cover.isEmpty ? null : g.cover),
@@ -121,6 +141,7 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
               item: items[i],
               progress: _progress[items[i].id],
               onOpen: () => _open(items[i]),
+              onCancel: () => _cancelDownload(items[i].id),
             ),
             childCount: items.length,
           ),
@@ -130,16 +151,17 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
 }
 
 class _PdfTile extends StatelessWidget {
-  const _PdfTile({super.key, required this.item, required this.onOpen, this.progress});
+  const _PdfTile({super.key, required this.item, required this.onOpen, this.progress, this.onCancel});
   final GranthPdfCfg item;
   final VoidCallback onOpen;
+  final VoidCallback? onCancel;
   final double? progress;
 
   @override
   Widget build(BuildContext context) {
     final cw = displayDecodeWidth(context, 140);
     final cover = item.cover.isNotEmpty
-        ? Image.network(item.cover, fit: BoxFit.cover, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _coverFallback())
+        ? ColoredBox(color: const Color(0xFFF5E6C8), child: Image.network(item.cover, fit: BoxFit.contain, alignment: Alignment.center, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _coverFallback()))
         : _coverFallback();
     return GCard(
       onTap: onOpen,
@@ -160,9 +182,15 @@ class _PdfTile extends StatelessWidget {
         if (item.author.isNotEmpty)
           Text(item.author, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GText.sans(size: 10, color: GColors.saffronDark)),
         const SizedBox(height: 4),
-        if (progress != null)
-          LinearProgressIndicator(value: progress, color: GColors.maroon, backgroundColor: GColors.creamDark, minHeight: 4)
-        else
+        if (progress != null) ...[
+          LinearProgressIndicator(value: progress == 0 ? null : progress, color: GColors.maroon, backgroundColor: GColors.creamDark, minHeight: 4),
+          TextButton(
+            key: ValueKey('granth-pdf-cancel-${item.id}'),
+            onPressed: onCancel,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            child: Text('रद्द करें', style: GText.sans(size: 11, weight: FontWeight.w800, color: GColors.maroon)),
+          ),
+        ] else
           Pill(label: 'PDF खोलें', tone: PillTone.maroon, onTap: onOpen, minHeight: 32, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), fontSize: 11, weight: FontWeight.w700, iconSize: 12),
       ]),
     );

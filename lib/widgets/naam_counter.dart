@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,9 @@ import '../services/content_manifest.dart';
 import '../services/storage.dart';
 import '../theme/colors.dart';
 import 'common.dart';
+import 'liquid_glass.dart';
+import 'counter_sound.dart';
+import '../theme/ios_transitions.dart';
 
 /// Persistent naam / jaap counter. The count survives closing the app.
 class NaamCounter extends ChangeNotifier {
@@ -73,15 +78,10 @@ class CounterMastButton extends StatelessWidget {
           key: const ValueKey('mast-counter'),
           onTap: () => openCounter(context),
           scale: 0.9,
-          child: Container(
+          child: LiquidGlass(
             width: size,
             height: size,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
-            ),
+            radius: size / 2,
             child: const CounterLogo(size: 20, color: GColors.goldLight),
           ),
         ),
@@ -126,7 +126,7 @@ class _CounterLogoPainter extends CustomPainter {
   bool shouldRepaint(covariant _CounterLogoPainter old) => old.color != color;
 }
 
-Future<void> openCounter(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CounterPage()));
+Future<void> openCounter(BuildContext context) => Navigator.of(context).push(granthRoute<void>(builder: (_) => const CounterPage()));
 
 /// Full-page counter: dark look is a 100 % copy of the reference; light look uses a
 /// peach-and-white field, a shining gold frame, and gold-rimmed pills.
@@ -139,6 +139,7 @@ class CounterPage extends StatelessWidget {
       listenable: Listenable.merge([NaamCounter.I, ContentManifest.I]),
       builder: (context, _) {
         final dark = counterPageIsDark(context);
+        unawaited(CounterSound.I.ensureLoaded());
         return Scaffold(
           key: const ValueKey('counter-page'),
           backgroundColor: dark ? const Color(0xFF0B0B0D) : const Color(0xFFFFF6EC),
@@ -171,7 +172,7 @@ class CounterPage extends StatelessWidget {
   }
 
   static Future<void> _tick(bool dark) async {
-    if (NaamCounter.I.soundOn) SystemSound.play(SystemSoundType.click);
+    CounterSound.I.play();
     HapticFeedback.lightImpact();
     await NaamCounter.I.add();
   }
@@ -331,19 +332,28 @@ class _Frame extends StatelessWidget {
         const Positioned.fill(child: _Corners()),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-          child: Column(children: [
-            const Expanded(flex: 5, child: Center(child: _HeroPhoto())),
-            const SizedBox(height: 8),
-            const Expanded(flex: 3, child: _DeityRow(start: 0)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: DecoratedBox(
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: border.withValues(alpha: 0.7), width: 1))),
-                child: const SizedBox(width: double.infinity, height: 1),
+          child: LayoutBuilder(builder: (context, c) {
+            // Hero is ~40% of the (padded) panel width, as a round disc; the six
+            // logos are equal squares, evenly spaced, with an 85%-width grey divider.
+            final hero = math.min(c.maxWidth * 0.40, c.maxHeight * 0.42);
+            const divH = 17.0;
+            final rowH = math.max(0.0, (c.maxHeight - hero - 8 - divH) / 2);
+            final logo = math.min(math.max(0.0, rowH - 4), (c.maxWidth - 24) / 3);
+            final divColor = dark ? const Color(0xFFB8B8BC) : const Color(0xFFC4C0B8);
+            return Column(children: [
+              SizedBox(height: hero, child: const Center(child: _HeroPhoto())),
+              const SizedBox(height: 8),
+              SizedBox(height: rowH, child: _DeityRow(start: 0, size: logo)),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: c.maxWidth * 0.075, vertical: 8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: divColor, width: 1))),
+                  child: const SizedBox(width: double.infinity, height: 1),
+                ),
               ),
-            ),
-            const Expanded(flex: 3, child: _DeityRow(start: 3)),
-          ]),
+              SizedBox(height: rowH, child: _DeityRow(start: 3, size: logo)),
+            ]);
+          }),
         ),
       ]),
     );
@@ -375,19 +385,17 @@ class _HeroPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = ContentManifest.I.counterHeroUrl;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: _CfgImg(url: url, asset: kBundledCounterHero, fit: BoxFit.contain),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: _CfgImg(url: url, asset: kBundledCounterHero, fit: BoxFit.contain),
     );
   }
 }
 
 class _DeityRow extends StatelessWidget {
-  const _DeityRow({required this.start});
+  const _DeityRow({required this.start, required this.size});
   final int start;
+  final double size;
   @override
   Widget build(BuildContext context) {
     final all = ContentManifest.I.counterDeities;
@@ -395,13 +403,12 @@ class _DeityRow extends StatelessWidget {
     for (var i = start; i < start + 3; i++) {
       row.add(i < all.length ? all[i] : kBundledCounterDeities[i.clamp(0, kBundledCounterDeities.length - 1)]);
     }
-    return Row(children: [
+    return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
       for (final d in row)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: _CfgImg(url: d.url, asset: d.asset, fit: BoxFit.contain),
-          ),
+        SizedBox(
+          width: size,
+          height: size,
+          child: _CfgImg(url: d.url, asset: d.asset, fit: BoxFit.contain),
         ),
     ]);
   }

@@ -123,6 +123,7 @@ class GalleryService extends ChangeNotifier {
     required String fileName,
     required String source,
     Uint8List? preview,
+    String? coverUrl,
   }) async {
     await items();
     await folders();
@@ -138,7 +139,7 @@ class GalleryService extends ChangeNotifier {
       } catch (_) {}
       rethrow;
     }
-    return _record(id: id, kind: kind, title: title, text: text, topic: topic, granth: granth, folderId: folderId, fileName: fileName, file: file, size: await file.length(), preview: preview);
+    return _record(id: id, kind: kind, title: title, text: text, topic: topic, granth: granth, folderId: folderId, fileName: fileName, file: file, size: await file.length(), preview: preview, coverUrl: coverUrl);
   }
 
   /// `Be()` — put (insert or replace) a gallery item, writing its bytes to disk.
@@ -153,13 +154,14 @@ class GalleryService extends ChangeNotifier {
     required String fileName,
     required Uint8List bytes,
     Uint8List? preview,
+    String? coverUrl,
   }) async {
     await items();
     await folders();
     final ext = kind == GalleryKind.pdf ? 'pdf' : (fileName.contains('.') ? fileName.split('.').last : 'jpg');
     final file = File('${Store.I.galleryDir}/${_fileKey(id)}.$ext');
     await FileActions.writeAtomic(file, bytes);
-    return _record(id: id, kind: kind, title: title, text: text, topic: topic, granth: granth, folderId: folderId, fileName: fileName, file: file, size: bytes.length, preview: preview);
+    return _record(id: id, kind: kind, title: title, text: text, topic: topic, granth: granth, folderId: folderId, fileName: fileName, file: file, size: bytes.length, preview: preview, coverUrl: coverUrl);
   }
 
   Future<GalleryItem> _record({
@@ -174,6 +176,7 @@ class GalleryService extends ChangeNotifier {
     required File file,
     required int size,
     Uint8List? preview,
+    String? coverUrl,
   }) async {
     String? previewPath;
     if (preview != null) {
@@ -196,6 +199,7 @@ class GalleryService extends ChangeNotifier {
       fileName: fileName,
       filePath: file.path,
       previewPath: previewPath,
+      coverUrl: coverUrl,
     );
     _items!.removeWhere((e) => e.id == id);
     _items!.add(item);

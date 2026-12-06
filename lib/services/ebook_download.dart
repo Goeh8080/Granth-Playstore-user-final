@@ -15,27 +15,35 @@ bool isPdfBytes(List<int> bytes) {
 /// Official eBook app (com.satlokashram.ebook 1.0.3) MAX_READER_BYTES.
 const int kEbookMaxBytes = 134217728;
 
+/// Returned when the user cancels a book download (not an error to toast loudly).
+const kEbookDownloadCancelled = 'डाउनलोड रद्द हो गया';
+
 Dio ebookDio([Dio? dio]) =>
     dio ??
     Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 90),
+      // Streaming a large PDF can take many minutes; do not time out a healthy transfer.
+      receiveTimeout: Duration.zero,
       sendTimeout: const Duration(seconds: 20),
       followRedirects: true,
       validateStatus: (s) => s != null && s >= 200 && s < 300,
     ));
 
-/// Download [url] to [dest], writing through [dest].part. Validates `%PDF` after the
-/// transfer. Returns a short Hindi error, or null on success. Corrupt/partial files are
-/// deleted. [onProgress] is 0..1 when the server sends a total.
+/// Download [url] to [dest], writing through [dest].part (streamed to disk, never
+/// held whole in memory). Validates `%PDF` after the transfer. Returns a short
+/// Hindi error, [kEbookDownloadCancelled] if [cancelToken] is cancelled, or null
+/// on success. Corrupt/partial files are deleted. [onProgress] is 0..1 when the
+/// server sends a total (throttled). This is only ever called from a user tap.
 Future<String?> downloadEbookPdf({
   required String url,
   required File dest,
   void Function(double progress)? onProgress,
+  CancelToken? cancelToken,
   Dio? dio,
 }) async {
   final part = File('${dest.path}.part');
   var overLimit = false;
+  var lastSent = -1.0;
   try {
     dest.parent.createSync(recursive: true);
     if (part.existsSync()) {
@@ -43,14 +51,24 @@ Future<String?> downloadEbookPdf({
         part.deleteSync();
       } catch (_) {}
     }
-    final token = CancelToken();
+    final token = cancelToken ?? CancelToken();
     await ebookDio(dio).download(url, part.path, cancelToken: token, onReceiveProgress: (n, total) {
       if ((total > 0 && total > kEbookMaxBytes) || n > kEbookMaxBytes) {
         overLimit = true;
-        token.cancel('limit');
+        if (!token.isCancelled) token.cancel('limit');
         return;
       }
-      if (onProgress != null && total > 0) onProgress(n / total);
+      if (onProgress == null) return;
+      if (total > 0) {
+        final p = (n / total).clamp(0.0, 1.0);
+        if (p == 1.0 || lastSent < 0 || (p - lastSent).abs() >= 0.01) {
+          lastSent = p;
+          onProgress(p);
+        }
+      } else if (lastSent < 0) {
+        lastSent = 0;
+        onProgress(0);
+      }
     });
     if (overLimit || (part.existsSync() && part.lengthSync() > kEbookMaxBytes)) {
       try {
@@ -83,9 +101,8 @@ Future<String?> downloadEbookPdf({
     try {
       if (part.existsSync()) part.deleteSync();
     } catch (_) {}
-    if (overLimit || e.type == DioExceptionType.cancel) {
-      return 'पुस्तक आकार सीमा से बड़ी है';
-    }
+    if (overLimit) return 'पुस्तक आकार सीमा से बड़ी है';
+    if (e.type == DioExceptionType.cancel) return kEbookDownloadCancelled;
     if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
       return 'समय समाप्त — इंटरनेट देखकर फिर कोशिश करें';
     }

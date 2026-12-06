@@ -14,6 +14,7 @@ import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/overlays.dart';
 import '../widgets/panel.dart';
+import '../theme/ios_transitions.dart';
 
 const String kContactsSlug = 'contacts';
 
@@ -37,7 +38,7 @@ class LegalStandaloneScreen extends StatefulWidget {
   final String? page;
 
   static Future<void> open(BuildContext context, {String? page}) =>
-      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => LegalStandaloneScreen(page: page)));
+      Navigator.of(context, rootNavigator: true).push(granthRoute<void>(builder: (_) => LegalStandaloneScreen(page: page)));
 
   @override
   State<LegalStandaloneScreen> createState() => _LegalStandaloneScreenState();

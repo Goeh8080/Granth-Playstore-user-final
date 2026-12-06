@@ -45,6 +45,9 @@ class Store {
   /// Default off: Sync updates catalog/lists/manifest only, never files.
   static const kOfflineMode = 'granth-offline-mode';
 
+  /// UTC day (`YYYY-MM-DD`) of the last automatic / opt-in offline file save. Caps auto downloads to once per day.
+  static const kOfflineLastRun = 'granth-offline-last-run-day';
+
   // Extra settings (not in the web app). Stored as text like the others.
   static const kTextSize = 'granth-text-size';
   static const kWifiOnly = 'granth-wifi-only';

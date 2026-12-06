@@ -19,6 +19,7 @@ import '../ai/v2_drafts.dart';
 import '../state/router.dart';
 import '../state/toast.dart';
 import 'analytics.dart';
+import 'native_bridge.dart';
 import 'remote_config.dart';
 import 'presence.dart';
 import 'storage.dart';
@@ -117,11 +118,20 @@ class FirebaseBridge extends ChangeNotifier {
     }
     Analytics.screenForward = (screen) => unawaited(FirebaseAnalytics.instance.logScreenView(screenName: screen).catchError((_) {}));
     Analytics.forward = (name, params) => unawaited(FirebaseAnalytics.instance.logEvent(name: name, parameters: params).catchError((_) {}));
+    Analytics.userIdForward = (uid) => unawaited(FirebaseAnalytics.instance.setUserId(id: uid).catchError((_) {}));
+    Analytics.userPropertyForward = (name, value) => unawaited(FirebaseAnalytics.instance.setUserProperty(name: name, value: value).catchError((_) {}));
+    Analytics.deviceKeyLoader = NativeBridge.hashedDeviceKey;
+    unawaited(() async {
+      try {
+        Analytics.applyDeviceKey(await NativeBridge.hashedDeviceKey());
+      } catch (_) {}
+    }());
     // The signed-in Firebase user wins over the cache (e.g. revoked on another device).
     try {
       final u = FirebaseAuth.instance.currentUser;
       if (u == null && _account != null) await _setAccount(null);
       if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
+      Analytics.applyUser(u?.uid);
     } catch (_) {}
     unawaited(syncTopics());
     unawaited(_initMessaging());
@@ -140,8 +150,10 @@ class FirebaseBridge extends ChangeNotifier {
     _account = a;
     if (a == null) {
       await Store.I.remove(kAccount);
+      Analytics.applyUser(null);
     } else {
       await Store.I.setString(kAccount, jsonEncode(a.toJson()));
+      Analytics.applyUser(uid);
     }
     notifyListeners();
   }

@@ -139,11 +139,24 @@ class PngLayout {
   return (w: w, h: h, idat: data, layout: PngLayout(colors: colors, bits: bits, palette: type == 3 ? palette : null));
 }
 
+/// A tap target on a page that jumps to [destPage] (1-based in the finished file).
+class PdfLink {
+  const PdfLink(this.x, this.y, this.w, this.h, this.destPage);
+  final double x, y, w, h;
+  final int destPage;
+}
+
 class PdfPageData {
   PdfPageData(this.w, this.h);
   final double w, h;
   final List<PdfOp> ops = [];
   final List<PdfPicture> pictures = [];
+  final List<PdfLink> links = [];
+  /// When this page is inserted among already-written pages (विषय सूची), how many
+  /// TOC pages the finished file has and where they start (0-based). Used to
+  /// resolve [PdfLink.destPage] to a page object id.
+  int? tocAt;
+  int tocCount = 0;
 
   /// Where this page goes in the finished page order (0-based); null = after the pages so far.
   /// Lets a page written late (the विषय सूची) sit near the front of the PDF.
@@ -266,18 +279,50 @@ class PdfStreamWriter {
     }
     final contentId = _next++;
     _stream(contentId, '/Filter /FlateDecode', _deflate.convert(latin1.encode(c.toString())));
+    final annotIds = <int>[];
+    for (final link in p.links) {
+      final destId = _destId(p, link.destPage);
+      if (destId == null) continue;
+      final aid = _next++;
+      final x2 = link.x + link.w, y2 = link.y + link.h;
+      _obj(aid, '<< /Type /Annot /Subtype /Link /Rect [${_n(link.x)} ${_n(link.y)} ${_n(x2)} ${_n(y2)}] /Border [0 0 0] /A << /S /GoTo /D [$destId 0 R /Fit] >> >>');
+      annotIds.add(aid);
+    }
     final pageId = _next++;
+    final annots = annotIds.isEmpty ? '' : ' /Annots [${annotIds.map((id) => '$id 0 R').join(' ')}]';
     _obj(
         pageId,
         '<< /Type /Page /Parent $_pages 0 R /MediaBox [0 0 ${_n(p.w)} ${_n(p.h)}] '
         '/Resources << /XObject << ${names.join(' ')} >> /Font << /F1 $_font 0 R >> /ExtGState << /G1 $_gs 0 R >> >> '
-        '/Contents $contentId 0 R >>');
+        '/Contents $contentId 0 R$annots >>');
     final at = p.insertAt;
     if (at != null && at >= 0 && at < _kids.length) {
       _kids.insert(at, pageId);
     } else {
       _kids.add(pageId);
     }
+  }
+
+  /// Object id of the page that will be number [page1] in the finished file.
+  int? _destId(PdfPageData p, int page1) {
+    final p0 = page1 - 1;
+    if (p0 < 0) return null;
+    final ins = p.insertAt;
+    final tAt = p.tocAt;
+    final tN = p.tocCount;
+    if (ins == null || tAt == null || tN <= 0) {
+      return p0 < _kids.length ? _kids[p0] : null;
+    }
+    if (p0 < tAt) return p0 < _kids.length ? _kids[p0] : null;
+    if (p0 < tAt + tN) {
+      final already = ins - tAt; // TOC pages already in _kids
+      final i = p0 - tAt;
+      if (i < already) return _kids[tAt + i];
+      return null; // not written yet
+    }
+    final already = ins - tAt;
+    final idx = p0 - tN + already;
+    return (idx >= 0 && idx < _kids.length) ? _kids[idx] : null;
   }
 
   /// Finishes the file (page tree, catalog, xref) and returns its size in bytes.

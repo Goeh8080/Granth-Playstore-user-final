@@ -7,11 +7,13 @@
   <style>
     html, body { margin: 0; height: 100%; background: #FFFDF8; overflow: hidden; }
     #wrap { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; }
+    #stage { position: relative; display: inline-block; max-width: 100%; max-height: 100%; }
     canvas { max-width: 100%; max-height: 100%; display: block; }
+    .pdf-link { position: absolute; z-index: 2; background: transparent; cursor: pointer; }
   </style>
 </head>
 <body>
-  <div id="wrap"><canvas id="c"></canvas></div>
+  <div id="wrap"><div id="stage"><canvas id="c"></canvas></div></div>
   <script src="/pdf.min.js"></script>
   <script>
     // Mirrors com.satlokashram.ebook 1.0.3 (Expo DOM + pdf.js 6.3):
@@ -93,6 +95,47 @@
         throw e;
       }
       post({ type: 'page', page: n });
+      await overlayLinks(page, vp, scale);
+    }
+
+    async function overlayLinks(page, vp, scale) {
+      var stage = document.getElementById('stage');
+      if (!stage || !pdf) return;
+      stage.querySelectorAll('.pdf-link').forEach(function (el) { el.remove(); });
+      var annots;
+      try { annots = await page.getAnnotations({ intent: 'display' }); } catch (e) { return; }
+      for (var i = 0; i < (annots || []).length; i++) {
+        var a = annots[i];
+        var kind = String(a.subtype || '');
+        if (kind.toLowerCase() !== 'link') continue;
+        var destPage = 0;
+        try {
+          var dest = a.dest;
+          if (typeof dest === 'string') dest = await pdf.getDestination(dest);
+          if (Array.isArray(dest) && dest[0]) destPage = (await pdf.getPageIndex(dest[0])) + 1;
+        } catch (e) {}
+        if (!destPage) continue;
+        var rect = vp.convertToViewportRectangle(a.rect);
+        var left = Math.min(rect[0], rect[2]);
+        var top = Math.min(rect[1], rect[3]);
+        var w = Math.abs(rect[2] - rect[0]);
+        var h = Math.abs(rect[3] - rect[1]);
+        var d = document.createElement('div');
+        d.className = 'pdf-link';
+        d.style.left = left + 'px';
+        d.style.top = top + 'px';
+        d.style.width = w + 'px';
+        d.style.height = h + 'px';
+        d.setAttribute('data-page', String(destPage));
+        (function (n) {
+          d.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            render(n);
+          });
+        })(destPage);
+        stage.appendChild(d);
+      }
     }
 
     window.goToPage = function (n) { return render(n); };

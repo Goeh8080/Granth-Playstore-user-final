@@ -5,9 +5,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../screens/bhakti_bodh.dart';
+import '../services/analytics.dart';
 import '../services/device_profile.dart';
+import '../services/pdf_builder.dart' show pdfPageLabel;
 import '../services/pdf_pages.dart';
 import 'ebook_pdfjs_view.dart';
+import '../theme/ios_transitions.dart';
 /// Official eBook (com.satlokashram.ebook 1.0.3) open path: full download, then
 /// pdf.js in a WebView rendering one page at a time. Tests keep a fake 4-page
 /// chrome so widget tests do not construct a WebView.
@@ -83,6 +86,8 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   @override
   void initState() {
     super.initState();
+    final id = widget.book.file.trim();
+    if (id.isNotEmpty) Analytics.I.fb('pdf_open', {'granth_id': id});
     _boot();
   }
 
@@ -230,7 +235,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
 
   Future<void> _askPage() async {
     _goto.text = '${_page + 1}';
-    final ok = await showDialog<int>(
+    final ok = await showAppDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: _paper,
@@ -264,6 +269,20 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
             ),
           ),
         if (!_inTest && _error == null) _pdfJsStage(),
+        if (!_loading && _error == null && _count > 0)
+          Positioned(
+            top: 48 + MediaQuery.paddingOf(context).top + 8,
+            left: 24,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: const Color(0xF2FFFBF3), borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0x55A92E22))),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  child: Text(pdfPageLabel(_page + 1), key: const ValueKey('ebook-page-label'), style: const TextStyle(color: Color(0xFFA92E22), fontSize: 14, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ),
+          ),
         if (_loading)
           const Center(child: Text('Loading book content', style: TextStyle(color: Color(0xFFFFF8EC), fontSize: 15))),
         if (_error != null)

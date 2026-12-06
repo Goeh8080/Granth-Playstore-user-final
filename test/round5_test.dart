@@ -20,6 +20,7 @@ import 'helpers.dart';
 import 'links_grid_test.dart' show firstRowCards, settle;
 import 'offline_test.dart' show FakeNet, pictureCatalog;
 import 'round3_test.dart' show FakeApi;
+import 'package:granthprabandhan/theme/ios_transitions.dart';
 
 /// A real finger: lands, wobbles [wobble] (12 px — more than Android's 8 dp touch slop, so
 /// the scroll view under it wins the gesture arena), lifts.
@@ -274,7 +275,8 @@ void main() {
       final list = t.widget<CustomScrollView>(find.byType(CustomScrollView).first);
       expect(list.physics, isA<ClampingScrollPhysics>());
       final theme = Theme.of(t.element(find.byType(HomeShell)));
-      expect(theme.pageTransitionsTheme.builders[TargetPlatform.android], isA<FadeForwardsPageTransitionsBuilder>());
+      expect(theme.pageTransitionsTheme.builders[TargetPlatform.android], isA<GranthPageTransitionsBuilder>());
+      expect(theme.pageTransitionsTheme.builders[TargetPlatform.iOS], isA<GranthPageTransitionsBuilder>());
     });
   });
 

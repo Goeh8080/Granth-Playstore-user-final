@@ -292,7 +292,7 @@ void main() {
 
   group('menu', () {
     setUp(setUpApp);
-    testWidgets('last menu entry (below तत्त्व AI), same style; opens the native Photo Highlighter', (t) async {
+    testWidgets('last menu entry (तत्त्व AI is on the bottom nav, not in this list), same style; opens the native Photo Highlighter', (t) async {
       var opened = 0;
       HighlighterLauncher.opener = (_) async => opened++;
       addTearDown(() => HighlighterLauncher.opener = (_) => HighlighterLauncher.openWith());
@@ -301,9 +301,10 @@ void main() {
       await realPause(t);
       await t.pumpAndSettle();
       expect(find.text('PHOTO HIGHLIGHTER'), findsOneWidget);
-      for (final k in ['landmark', 'clipboard-list', 'library', 'image', 'sparkles', 'highlighter']) {
+      for (final k in ['landmark', 'clipboard-list', 'library', 'image', 'highlighter']) {
         expect(find.byKey(ValueKey('nav-$k')), findsOneWidget);
       }
+      expect(find.byKey(const ValueKey('nav-sparkles')), findsNothing);
       // Same row style as the others: same height and icon size.
       final h1 = t.getSize(find.byKey(const ValueKey('nav-image'))).height;
       final h2 = t.getSize(find.byKey(const ValueKey('nav-highlighter'))).height;

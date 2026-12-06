@@ -41,14 +41,16 @@ Future<T?> showPop<T>(BuildContext context, WidgetBuilder builder, {bool dismiss
       transitionBuilder: (ctx, a, b, child) => BlurFocus(animation: CurvedAnimation(parent: a, curve: kRise, reverseCurve: Curves.easeIn), child: child),
     ));
   }
+  final reduce = !Motion.on(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: dismissible,
     barrierLabel: 'close',
     barrierColor: scrim,
-    transitionDuration: const Duration(milliseconds: 280),
+    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 280),
     pageBuilder: page,
     transitionBuilder: (ctx, a, b, child) {
+      if (reduce) return child;
       final rise = CurvedAnimation(parent: a, curve: kRise, reverseCurve: Curves.easeIn);
       return FadeTransition(
         opacity: CurvedAnimation(parent: a, curve: const Interval(0, 0.8)),
@@ -57,7 +59,7 @@ Future<T?> showPop<T>(BuildContext context, WidgetBuilder builder, {bool dismiss
           child: child,
           builder: (context, child) => Transform.translate(
             offset: Offset(0, 18 * (1 - rise.value)),
-            child: Transform.scale(scale: 0.98 + 0.02 * rise.value, child: child),
+            child: Transform.scale(scale: 0.96 + 0.04 * rise.value, child: child),
           ),
         ),
       );

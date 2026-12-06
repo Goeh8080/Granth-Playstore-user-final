@@ -70,7 +70,9 @@ class PageHeader extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 16),
-        tl.search,
+        tl.beside == null
+            ? tl.search
+            : Row(children: [Expanded(child: tl.search), const SizedBox(width: 8), tl.beside!]),
       ]);
     }
     if (trailing != null && trailingLow) {
@@ -150,11 +152,18 @@ class StickyHeader extends StatelessWidget {
 /// `.granth-tools` — grid switch + search. Inside a [PageHeader] the switch is moved up to
 /// the title row (above the trailing button) and the search takes the full width.
 class Tools extends StatelessWidget {
-  const Tools({super.key, required this.grid, required this.search});
+  const Tools({super.key, required this.grid, required this.search, this.beside});
   final Widget grid;
   final Widget search;
+  /// Optional control sitting next to the search bar (e.g. folder / list toggle).
+  final Widget? beside;
   @override
-  Widget build(BuildContext context) => Row(children: [grid, const SizedBox(width: 10), Expanded(child: search)]);
+  Widget build(BuildContext context) => Row(children: [
+    grid,
+    const SizedBox(width: 10),
+    Expanded(child: search),
+    if (beside != null) ...[const SizedBox(width: 8), beside!],
+  ]);
 }
 
 /// CSS-grid emulation: rows of equal-height cells.

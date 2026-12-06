@@ -195,7 +195,9 @@ void main() {
     await openSettings(t, 'downloads');
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await settle(t, 2);
-    expect(find.text('सेव पेज 0 / 11 · 3.0 MB'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-storage-text')), findsOneWidget);
+    expect(find.textContaining('सेव पेज 0 / 11'), findsOneWidget);
+    expect(find.textContaining('3.0 MB'), findsOneWidget);
     await fingerTap(t, find.byKey(const ValueKey('set-repair')));
     for (var i = 0; i < 30 && (s.images.running || verified == 0); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

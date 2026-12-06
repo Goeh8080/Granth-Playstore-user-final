@@ -8,7 +8,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import '../ai/ai_suggestions.dart';
-export '../ai/ai_suggestions.dart' show kAiSuggestions, pickAiSuggestions;
+export '../ai/ai_suggestions.dart' show kAiSuggestions, pickAiSuggestions, pickAiSuggestionItems, AiSuggestion;
 import '../ai/quiz_v2_flow.dart';
 import '../widgets/quiz_v2_view.dart';
 import '../ai/ai_client.dart';
@@ -50,14 +50,14 @@ class _AiPanelState extends State<AiPanel> {
   int _tick = 0;
   String? _id;
   final Map<int, Praman> _byId = {};
-  List<String> _suggestions = const [];
+  List<AiSuggestion> _suggestions = const [];
 
   @override
   void initState() {
     super.initState();
     _tick = c.tick;
     _id = c.current?.id;
-    _suggestions = pickAiSuggestions();
+    _suggestions = pickAiSuggestionItems();
     c.addListener(_onChat);
     c.load().then((_) {
       if (mounted) _toBottomIfFresh();
@@ -103,7 +103,7 @@ class _AiPanelState extends State<AiPanel> {
     final near = p == null || !p.hasContentDimensions || p.maxScrollExtent - p.pixels < 260;
     final last = c.messages.isEmpty ? null : c.messages.last;
     if (last == null) {
-      _suggestions = pickAiSuggestions();
+      _suggestions = pickAiSuggestionItems();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && (_pos?.hasContentDimensions ?? false)) _pos!.jumpTo(0);
       });
@@ -321,7 +321,7 @@ Future<bool> askQuestion(String q) async {
 class _Intro extends StatelessWidget {
   const _Intro({required this.onAsk, required this.suggestions});
   final void Function(String) onAsk;
-  final List<String> suggestions;
+  final List<AiSuggestion> suggestions;
 
   @override
   Widget build(BuildContext context) => GCard(
@@ -355,7 +355,7 @@ class _Intro extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final s in suggestions)
-              Pill(key: ValueKey('ai-sug-$s'), label: s, tone: PillTone.topic, fontSize: 14, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), onTap: () => onAsk(s)),
+              Pill(key: ValueKey('ai-sug-${s.title}'), label: s.title, tone: PillTone.topic, fontSize: 14, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), onTap: () { Analytics.I.fb('ai_suggestion_tap', {'suggestion_id': s.id}); onAsk(s.title); }),
           ],
         ),
         const SizedBox(height: 14),
@@ -454,7 +454,10 @@ class _AnswerBubbleState extends State<AnswerBubble> {
   void _up() {
     final was = AiFeedback.I.vote(_fkey) == 1;
     AiFeedback.I.up(_fkey);
-    if (!was) Toast.show('धन्यवाद! आपकी राय दर्ज हो गई');
+    if (!was) {
+      Analytics.I.fb('ai_feedback', {'kind': 'up'});
+      Toast.show('धन्यवाद! आपकी राय दर्ज हो गई');
+    }
   }
 
   bool _flagBusy=false;
@@ -483,6 +486,7 @@ class _AnswerBubbleState extends State<AnswerBubble> {
       }else{
         unawaited(AiFeedback.I.down(_fkey,question:widget.question,answer:_plain,reason:r.text,chat:widget.chatId,quiz:_quizFlag()));
       }
+      Analytics.I.fb('ai_feedback', {'kind': 'down'});
       Toast.show('धन्यवाद! रिपोर्ट admin को जाँच के लिए भेजी जा रही है');
     }finally{_flagBusy=false;}
   }

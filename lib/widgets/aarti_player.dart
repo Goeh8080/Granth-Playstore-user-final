@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import '../services/content_manifest.dart';
 import '../services/media_manifest.dart';
+import '../theme/ios_transitions.dart';
 
 /// Official Bhakti Bodh MP3s from https://www.jagatgururampalji.org/hi/audio-satsang/bhaktibodh-mp3/
 class Aarti {
@@ -100,7 +101,7 @@ Future<void> playAarti(BuildContext context, Aarti a) async {
   final v = aartiVideo(a.id);
   await AartiPlayback.I.load(a, overrideUrl: v?.url);
   if (!context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute(
+  await Navigator.of(context).push(granthRoute(
     builder: (_) => AartiPlayerPage(key: ValueKey('aarti-player-${a.id}')),
   ));
 }
@@ -519,7 +520,7 @@ class AartiMiniPlayer extends StatelessWidget {
           child: Stack(clipBehavior: Clip.none, children: [
             PressableMini(
               onOpen: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPlayerPage()));
+                Navigator.of(context).push(granthRoute(builder: (_) => const AartiPlayerPage()));
               },
               child: Container(
                 padding: const EdgeInsets.all(10),

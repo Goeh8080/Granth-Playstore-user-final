@@ -4,6 +4,7 @@ import 'package:granthprabandhan/main.dart';
 import 'package:granthprabandhan/services/storage.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/widgets/common.dart';
+import 'package:granthprabandhan/widgets/granth_view_setting.dart';
 
 import 'helpers.dart';
 import 'links_grid_test.dart' show settle, firstRowCards;
@@ -74,7 +75,15 @@ void main() {
       expect(grid(), findsOneWidget, reason: h);
       final search = t.getRect(find.byType(SearchField));
       expect(t.getRect(grid()).bottom, lessThan(search.top), reason: '$h: switch above, not beside, the search');
-      expect(search.width, greaterThan(270), reason: '$h search is full width on 320 dp');
+      final toggle = find.byType(GranthViewToggle);
+      if (toggle.evaluate().isNotEmpty) {
+        final tog = t.getRect(toggle);
+        expect(tog.top, lessThan(search.bottom), reason: '$h: folder/list toggle sits beside search');
+        expect(search.width + tog.width, greaterThan(270), reason: '$h search + view toggle fill the row on 320 dp');
+        expect(search.width, greaterThan(180), reason: '$h search stays usable beside the toggle');
+      } else {
+        expect(search.width, greaterThan(270), reason: '$h search is full width on 320 dp');
+      }
     }
   });
 }

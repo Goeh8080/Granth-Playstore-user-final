@@ -15,6 +15,7 @@ import 'package:granthprabandhan/widgets/today_card.dart';
 import 'package:granthprabandhan/widgets/common.dart';
 import 'helpers.dart';
 import 'round5_test.dart' show fingerTap, realPause;
+import 'package:granthprabandhan/state/ui_prefs.dart';
 
 class Fake implements HttpClientAdapter {
   final List<int> codes;
@@ -87,22 +88,25 @@ void main() {
     });
   });
 
-  group('floating Ask Tatv AI', () {
-    testWidgets('opens AI from topics; Back returns to topics; hidden on AI (320dp × 1.3)', (t) async {
+  group('bottom-nav Tatv AI (FAB removed)', () {
+    testWidgets('opens AI from topics via tab-ai; Back returns to topics; no FAB (320dp × 1.3)', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 640));
       t.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       await t.pumpWidget(const GranthApp(splash: false, links: false));
       await settle(t);
+      UiPrefs.I.taskbar = true;
+      await settle(t);
       AppNav.I.go('#/topics');
       await settle(t);
-      final fab = find.byKey(const ValueKey('ask-ai-fab'));
-      expect(fab, findsOneWidget);
+      expect(find.byKey(const ValueKey('ask-ai-fab')), findsNothing);
+      final tab = find.byKey(const ValueKey('tab-ai'));
+      expect(tab, findsOneWidget);
       expect(t.takeException(), isNull);
-      await t.tap(fab);
+      await t.tap(tab);
       await settle(t);
       expect(AppNav.I.route.panel, Panel.ai);
-      expect(fab, findsNothing);
+      expect(find.byKey(const ValueKey('ask-ai-fab')), findsNothing);
       await t.binding.handlePopRoute();
       await settle(t);
       expect(AppNav.I.route.panel, Panel.topics);

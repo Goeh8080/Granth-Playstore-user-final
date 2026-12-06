@@ -66,7 +66,7 @@ bool granthViewForced() => RemoteConfig.I.uiGranthViewMode != null;
 /// The two pills "फ़ोल्डर" / "एक सूची" (Settings → ग्रंथ दृश्य, and the search bar's filter sheet).
 List<Widget> granthViewPills({VoidCallback? after}) {
   final mode = granthViewMode();
-  final locked = granthViewForced() || storedGranthView() != null;
+  final locked = granthViewForced();
   return [
     for (final (id, label, icon) in const [('folders', 'फ़ोल्डर (श्रेणियाँ)', 'folder-open'), ('list', 'एक सूची (सभी ग्रंथ)', 'library')])
       Pill(
@@ -113,7 +113,7 @@ Widget _posterOr(String mode, Widget fallback) {
   final p = kGranthViewPosterAsset[mode == 'list' ? 'list' : 'folders'];
   if (p == null || _chooserInTest) return fallback;
   return Stack(fit: StackFit.expand, children: [
-    Image.asset(p, key: ValueKey('granth-view-poster-$mode'), fit: BoxFit.cover, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback),
+    Image.asset(p, key: ValueKey('granth-view-poster-$mode'), fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback),
   ]);
 }
 
@@ -135,6 +135,7 @@ class GranthViewVideo extends StatelessWidget {
           key: ValueKey('granth-view-video-$mode'),
           asset: kGranthViewVideoAsset[mode == 'list' ? 'list' : 'folders'],
           url: o?.url,
+          fit: BoxFit.contain,
           // bundled previews loop; an admin clip follows its own `loop` (default: once + hold)
           loop: o?.loop ?? true,
           preview: true, // CP7: the scroll preview moves even with the app's animations off
@@ -150,7 +151,7 @@ class GranthViewVideo extends StatelessWidget {
 /// while the admin forces the view.
 Widget granthViewVideoChoices({VoidCallback? after}) {
   final mode = granthViewMode();
-  final locked = granthViewForced() || storedGranthView() != null;
+  final locked = granthViewForced();
   final pills = granthViewPills(after: after);
   const ids = ['folders', 'list'];
   const icons = ['folder-open', 'library'];
@@ -223,3 +224,47 @@ Future<void> showGranthViewSheet(BuildContext context) => showPop<void>(
         ]),
       ),
     );
+
+
+/// Always-available folder / list switch next to the Granth search bar.
+/// Persists the choice (same per-account key as the first-run chooser). Disabled
+/// only when the admin forces `ui.granth_view_mode`.
+class GranthViewToggle extends StatelessWidget {
+  const GranthViewToggle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: granthViewChanged,
+      builder: (context, _, _) {
+        final forced = granthViewForced();
+        final mode = granthViewMode();
+        final list = mode == 'list';
+        return Semantics(
+          button: true,
+          enabled: !forced,
+          label: list ? 'सूची दृश्य — फ़ोल्डर पर जाएँ' : 'फ़ोल्डर दृश्य — सूची पर जाएँ',
+          child: Pressable(
+            key: const ValueKey('granth-view-toggle'),
+            onTap: forced
+                ? null
+                : () {
+                    setGranthView(list ? 'folders' : 'list');
+                  },
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: GColors.paper,
+                border: Border.all(color: GColors.maroon.withValues(alpha: 0.45)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: GIcon(list ? 'library' : 'folder-open', size: 20, color: GColors.maroon),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

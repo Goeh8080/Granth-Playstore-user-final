@@ -135,7 +135,7 @@ class _GranthsPanelState extends State<GranthsPanel> with LivePanel {
                 child: Text('Multiple granth PDF', style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.maroon, height: 1.2)),
               ),
             ),
-            tools: Tools(grid: grid, search: search),
+            tools: Tools(grid: grid, search: search, beside: root ? const GranthViewToggle() : null),
           ),
         ),
       ),

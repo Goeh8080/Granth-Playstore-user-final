@@ -136,7 +136,8 @@ class _GranthImageState extends State<GranthImage> {
         _file!,
         width: thumb ? 52 : double.infinity,
         height: thumb ? 52 : null,
-        fit: thumb ? BoxFit.cover : (widget.kind == ShotKind.lightbox ? BoxFit.contain : BoxFit.fitWidth),
+        alignment: Alignment.center,
+        fit: thumb ? BoxFit.cover : BoxFit.contain,
         gaplessPlayback: true,
         // 100% quality: the original file at full resolution for a praman picture (t365), while
         // zoomed and in the viewer;

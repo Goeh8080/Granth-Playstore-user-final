@@ -6,6 +6,7 @@ import 'bhakti_bodh.dart';
 import 'granth_pdfs_page.dart';
 import 'youtube_pramaan.dart';
 import '../widgets/naam_counter.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
@@ -22,6 +23,7 @@ import '../services/pdf_queue.dart';
 import '../state/places.dart';
 import '../state/router.dart';
 import '../state/toast.dart';
+import '../state/motion.dart';
 import '../state/ui_prefs.dart';
 import '../theme/colors.dart';
 import '../widgets/bounded_scroll.dart';
@@ -47,7 +49,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
-  late final AnimationController _panelIn = AnimationController(vsync: this, duration: const Duration(milliseconds: 320), value: 1);
+  late final AnimationController _panelIn = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
   final ValueNotifier<bool> _showTop = ValueNotifier(false);
   final ValueNotifier<bool> _showDown = ValueNotifier(false);
   String _routeKey = '';
@@ -139,7 +141,12 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     final k = nav.route.key;
     if (k != _routeKey) {
       _routeKey = k;
-      _panelIn.forward(from: 0);
+      // Tab / panel switches cross-fade (incoming fade). Reduced motion is instant.
+      if (!mounted || !Motion.on(context)) {
+        _panelIn.value = 1;
+      } else {
+        _panelIn.forward(from: 0);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) => _restorePlace());
     }
     setState(() {});
@@ -244,13 +251,10 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     nav.back();
   }
 
-  /// The floating "Ask Tatv AI" button: everywhere except the AI chat (it has its own composer),
-  /// and not when the admin has turned AI off.
   /// t421 (Goutam: "match from others"): the Granth tab uses the same full app bar + menu row
   /// as every other tab again (the t408 slim one-row bar is no longer used anywhere).
+  /// The "Ask Tatv AI" FAB and hamburger entry were removed: Tatv AI lives only in the bottom tab bar.
   static bool _slimMast(GRoute r) => false;
-
-  bool _fabShown(GRoute r) => r.panel != Panel.ai && RemoteConfig.I.aiEnabled && !_deckOpen;
 
   Widget _panel(GRoute r) => switch (r.panel) {
     Panel.dashboard => const DashboardPanel(),
@@ -323,7 +327,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                                     ),
                                   SliverFadeTransition(
                                     key: const ValueKey('panel'),
-                                    opacity: CurvedAnimation(parent: _panelIn, curve: Curves.easeOutCubic),
+                                    opacity: Tween<double>(begin: 0.2, end: 1).animate(CurvedAnimation(parent: _panelIn, curve: Curves.easeInOut)),
                                     sliver: KeyedSubtree(key: ValueKey(r.key), child: _panel(r)),
                                   ),
                                 ],
@@ -338,7 +342,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                     Positioned(
                       right: 48,
                       // Round 14: sits above the floating "Ask Tatv AI" button when that is shown.
-                      bottom: (_fabShown(r) ? 104 : 36) + tabsH,
+                      bottom: 36 + tabsH,
                       child: ValueListenableBuilder<bool>(
                         valueListenable: _showTop,
                         builder: (context, show, _) => AnimatedSlide(
@@ -401,35 +405,6 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    // Round 14: floating "Ask Tatv AI" on every screen except the AI chat itself.
-                    if (_fabShown(r))
-                      Positioned(
-                        right: 16,
-                        bottom: 36 + tabsH,
-                        child: Pressable(
-                          key: const ValueKey('ask-ai-fab'),
-                          onTap: () => AppNav.I.openLink('#/ai'),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(colors: [GColors.saffron, GColors.saffronDark]),
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.28), blurRadius: 12, offset: const Offset(0, 4))],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const GIcon('sparkles', size: 18, color: GColors.paper),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Ask Tatv AI',
-                                  style: GText.sans(size: 14.5, weight: FontWeight.w700, color: GColors.paper),
-                                ),
-                              ],
                             ),
                           ),
                         ),
@@ -686,15 +661,10 @@ class _MastBtn extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     scale: 0.9,
-    child: Container(
+    child: LiquidGlass(
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
-      ),
+      radius: size / 2,
       child: GIcon(icon, size: 20, color: GColors.goldLight),
     ),
   );
@@ -845,9 +815,8 @@ class _NavMenu extends StatelessWidget {
     ('clipboard-list', 'Topics', '#/topics', Panel.topics),
     ('library', 'Granths', '#/granths', Panel.granths),
     ('image', 'प्रमाण', '#/pramans', Panel.pramans),
-    // Round 11: तत्त्व AI (coming soon) sits directly above the Photo Highlighter.
-    ('sparkles', 'तत्त्व AI से पूछे', '#/ai', Panel.ai),
     // Round 6: opens the Photo Highlighter (its own full-screen page, lib/highlighter/).
+    // Tatv AI is only in the bottom tab bar (the hamburger duplicate was removed).
     ('highlighter', 'Photo Highlighter', '', null),
     // Round-4: the old "Topic" entry is now आज का प्रमाण — its own page (trending topics moved
     // to the top of the Topics page).
@@ -864,11 +833,7 @@ class _NavMenu extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: RemoteConfig.I,
     builder: (context, _) {
-      // Remote config `ai_enabled: false` takes the AI entry out of the menu.
-      final items = [
-        for (final it in _items)
-          if (!(it.$4 == Panel.ai && !RemoteConfig.I.aiEnabled)) it,
-      ];
+      const items = _items;
       return AnimatedSize(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
@@ -1012,7 +977,29 @@ class BottomTabs extends StatelessWidget {
             BoxShadow(color: GColors.brown.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
           ],
         ),
-        child: Row(children: [for (var i = 0; i < _tabs.length; i++) Expanded(child: _tab(i))]),
+        child: LayoutBuilder(builder: (context, cons) {
+          final n = _tabs.length;
+          final selected = [for (var i = 0; i < n; i++) if (_active(i)) i].firstOrNull ?? 0;
+          final t = n <= 1 ? 0.0 : selected / (n - 1);
+          return Stack(children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOut,
+              alignment: Alignment(-1 + 2 * t, 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / n,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: GColors.pillMaroon, borderRadius: BorderRadius.circular(26)),
+                  ),
+                ),
+              ),
+            ),
+            Row(children: [for (var i = 0; i < n; i++) Expanded(child: _tab(i))]),
+          ]);
+        }),
       ),
     );
   }
@@ -1047,11 +1034,8 @@ class BottomTabs extends StatelessWidget {
           }
         },
         scale: 0.94,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(color: active ? GColors.pillMaroon : Colors.transparent, borderRadius: BorderRadius.circular(26)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

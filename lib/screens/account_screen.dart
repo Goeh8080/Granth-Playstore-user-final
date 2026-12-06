@@ -18,6 +18,7 @@ import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/overlays.dart';
 import 'support_chat.dart';
+import '../theme/ios_transitions.dart';
 
 InputDecoration _box(String hint) => InputDecoration(
   hintText: hint,
@@ -282,7 +283,7 @@ class AccountStats extends StatelessWidget {
 
 /// "खाता हटाएँ": confirm, then [FirebaseBridge.deleteAccount] (login gate shows after).
 Future<void> confirmDeleteAccount(BuildContext context) async {
-  final ok = await showDialog<bool>(
+  final ok = await showAppDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       key: const ValueKey('account-delete-dialog'),

@@ -138,7 +138,7 @@ class UiPrefs extends ChangeNotifier {
     notifyListeners();
     // Leaving Wi-Fi-only: resume file downloads only if the user turned offline mode on.
     final s = CatalogStore.I;
-    if (!v && CatalogStore.offlineModeOn() && s.hasData && s.savedPages < s.allPages) s.savePages();
+    if (!v && s.hasData && s.savedPages < s.allPages) s.tryAutoSavePages();
   }
 
   /// Legacy toggle, default off. File downloads are gated by [CatalogStore.offlineModeOn]

@@ -140,14 +140,13 @@ class TopicCard extends StatelessWidget {
       padding: EdgeInsets.all(padding),
       onTap: open,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // CP3 follow-up (Goutam: "har chij ki vishay me"): as in the PDF विषय सूची, the full
-        // description leads (slightly bigger); the numbered title sits under it.
+        // Topic tab: heading on top, description below. Only the PDF विषय सूची stays reversed.
         if (t.description.trim().isNotEmpty && t.description.trim() != t.title.trim()) ...[
-          Text(t.description.trim(), key: ValueKey('topic-desc-${t.id}'), style: GText.sans(size: 15.5, weight: FontWeight.w600, color: GColors.maroon, height: 1.5)),
+          Text('${t.position}. ${t.title}', key: ValueKey('topic-title-${t.id}'), style: GText.script(size: 18, color: GColors.maroon)),
           const SizedBox(height: 6),
-          Text('${t.position}. ${t.title}', style: GText.script(size: 15, color: GColors.brown)),
+          Text(t.description.trim(), key: ValueKey('topic-desc-${t.id}'), style: GText.sans(size: 14, weight: FontWeight.w500, color: GColors.brown, height: 1.5)),
         ] else
-          Text('${t.position}. ${t.title}', style: GText.script(size: 18, color: GColors.maroon)),
+          Text('${t.position}. ${t.title}', key: ValueKey('topic-title-${t.id}'), style: GText.script(size: 18, color: GColors.maroon)),
         Container(
           margin: const EdgeInsets.only(top: 12),
           padding: const EdgeInsets.only(top: 12),

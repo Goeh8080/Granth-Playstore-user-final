@@ -107,6 +107,7 @@ class GalleryItem {
     required this.fileName,
     required this.filePath,
     this.previewPath,
+    this.coverUrl,
   });
 
   final String id;
@@ -121,6 +122,7 @@ class GalleryItem {
   final String fileName;
   final String filePath;
   final String? previewPath;
+  final String? coverUrl;
 
   GalleryItem withFile(String path) => GalleryItem(
         id: id,
@@ -135,6 +137,7 @@ class GalleryItem {
         fileName: fileName,
         filePath: path,
         previewPath: previewPath,
+        coverUrl: coverUrl,
       );
 
   GalleryItem copyWith({String? folderId}) => GalleryItem(
@@ -150,6 +153,7 @@ class GalleryItem {
         fileName: fileName,
         filePath: filePath,
         previewPath: previewPath,
+        coverUrl: coverUrl,
       );
 
   Map<String, dynamic> toJson() => {
@@ -165,6 +169,7 @@ class GalleryItem {
         'fileName': fileName,
         'filePath': filePath,
         'preview': previewPath,
+        if (coverUrl != null) 'coverUrl': coverUrl,
       };
 
   static GalleryItem fromJson(Map<String, dynamic> j) => GalleryItem(
@@ -180,6 +185,7 @@ class GalleryItem {
         fileName: _s(j['fileName']),
         filePath: _s(j['filePath']),
         previewPath: j['preview'] is String ? j['preview'] as String : null,
+        coverUrl: j['coverUrl'] is String ? j['coverUrl'] as String : null,
       );
 }
 

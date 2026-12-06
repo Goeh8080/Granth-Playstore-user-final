@@ -26,6 +26,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -139,6 +140,7 @@ class MainActivity : FlutterActivity() {
                 "copyToDownloads", "saveImage" -> withLegacyPermission(call, result)
                 "prepareImage" -> prepareImage(call, result)
                 "deviceInfo" -> result.success(deviceInfo())
+                "deviceKey" -> result.success(deviceKey())
                 "keepScreenOn" -> {
                     // Settings: "पढ़ते समय स्क्रीन चालू रखें" — only while this window is visible.
                     val on = call.argument<Boolean>("on") == true
@@ -307,6 +309,17 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Lets the PDF maker size itself to the phone: low-RAM phones build one PDF at a time. */
+    /** First 24 hex of sha256("granth-dev|" + ANDROID_ID). Never returns the raw id. */
+    private fun deviceKey(): String {
+        return try {
+            val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+            val d = MessageDigest.getInstance("SHA-256").digest(("granth-dev|$id").toByteArray(Charsets.UTF_8))
+            d.joinToString("") { "%02x".format(it) }.take(24)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun deviceInfo(): Map<String, Any> {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val mi = ActivityManager.MemoryInfo()

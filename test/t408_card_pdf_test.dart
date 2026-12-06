@@ -33,6 +33,11 @@ Praman _praman(int i, {String granthId = 'gita', String image = ''}) => Praman({
       'position': '$i',
     });
 
+List<PdfContentsRow> _tocRows(int n, {String granthId = 'gita'}) => [
+      for (var i = 1; i <= n; i++)
+        PdfContentsRow(_praman(i, granthId: granthId).title, _praman(i, granthId: granthId).topicTitle, _praman(i, granthId: granthId).description, 1),
+    ];
+
 /// The job was started inside the test's fake clock (a tap), so its timers move only with
 /// pump(); its real work (isolates, image codecs) needs real time — alternate the two.
 Future<void> _waitDone(WidgetTester t, List<PdfJob> jobs) async {
@@ -58,7 +63,7 @@ void main() {
     ];
     final b = BookPdfBuilder(contents: true);
     final pdf = await t.runAsync(() => b.build(specs, PdfStyle.card));
-    final toc = tocPageCount(n);
+    final toc = tocPageCount(_tocRows(n));
     expect(b.cardPages, n, reason: 'one card page per praman');
     expect(pdfPages(pdf!), 1 + toc + n);
     expect(b.contentsRows, hasLength(n));
@@ -113,7 +118,7 @@ void main() {
     expect(j.fileName, contains('विषय सूची'));
     expect(j.galleryId, 'pdf-toc-granth-gita');
     final pages = pdfPages(File(j.filePath!).readAsBytesSync());
-    expect(pages, tocPageCount(12), reason: 'only the विषय सूची');
+    expect(pages, tocPageCount(_tocRows(12)), reason: 'only the विषय सूची');
     expect(UiPrefs.I.pdfStyle, before, reason: 'toc is not saved as the default style');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
@@ -127,7 +132,8 @@ void main() {
     final counts = {'pdf-toc-granth-gita': 12, 'pdf-toc-granth-ved': 5};
     for (final j in jobs) {
       expect(j.phase, PdfPhase.done, reason: j.error);
-      expect(pdfPages(File(j.filePath!).readAsBytesSync()), tocPageCount(counts[j.galleryId]!));
+      final gid = j.galleryId;
+      expect(pdfPages(File(j.filePath!).readAsBytesSync()), tocPageCount(_tocRows(counts[gid]!, granthId: gid.contains('ved') ? 'ved' : 'gita')));
     }
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));

@@ -9,6 +9,7 @@ import '../state/router.dart';
 import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/youtube_player_box.dart';
+import '../theme/ios_transitions.dart';
 
 /// CP11 — YouTube प्रमाण from the ☰ menu: every catalog praman whose `youtube_url`
 /// is set (same rule as granth.wnmsolutions.com `is_youtube=1`), in catalog order.
@@ -32,7 +33,7 @@ String youtubeShareText(Praman p) => '${p.title}\n▶ ${youtubeWatchUrl(p)}\n�
 
 class YoutubePramaanPage extends StatefulWidget {
   const YoutubePramaanPage({super.key});
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const YoutubePramaanPage()));
+  static Future<void> open(BuildContext context) => Navigator.of(context).push(granthRoute(builder: (_) => const YoutubePramaanPage()));
   @override
   State<YoutubePramaanPage> createState() => _YoutubePramaanPageState();
 }

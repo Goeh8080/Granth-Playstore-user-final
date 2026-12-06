@@ -358,12 +358,13 @@ class _Line {
 }
 
 class _TextImage {
-  _TextImage(this.rgba, this.pxW, this.pxH, this.w, this.h);
+  _TextImage(this.rgba, this.pxW, this.pxH, this.w, this.h, {this.links = const []});
   final Uint8List rgba;
   final int pxW;
   final int pxH;
   final double w; // points
   final double h; // points
+  final List<PdfLink> links;
 }
 
 ui.ParagraphStyle _pStyle({TextAlign align = TextAlign.left}) => ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr);
@@ -470,6 +471,9 @@ List<List<String>> _pagesOf(List<String> lines, double size, double maxH) {
 
 /// One line of the विषय सूची (contents): a praman, its topic, a short description and the page
 /// it starts on (t365: "PDF में पेज नंबर, डिस्क्रिप्शन और टॉपिक के साथ विषय सूची").
+/// Visible page index in the reader and in विषय सूची (1-based). Same token both sides.
+String pdfPageLabel(int n) => '$n)';
+
 class PdfContentsRow {
   const PdfContentsRow(this.title, this.topic, this.description, this.page);
   final String title;
@@ -478,23 +482,57 @@ class PdfContentsRow {
   final int page;
 }
 
-// CP3: a row holds up to 3 full lines of description on top, then the details line
-// (praman / granth, विषय, page number) under it — so rows are taller (fixed, so the page
-// count is still known up front).
-const double _tocTop = 104, _tocTopNext = 44, _tocBottom = 40, _tocRowH = 80;
+// CP3: description first, then the details line (praman / granth, विषय, page number).
+// Row height follows the text (a one-line description has no reserved gap). A thin
+// divider is drawn after every item. Pagination is measured from real row extents
+// up front so later page numbers stay correct when the TOC grows or shrinks.
+const double _tocTop = 104, _tocTopNext = 44, _tocBottom = 40;
 const int _tocDescLines = 3;
+const double _tocPadTop = 4, _tocAfterDesc = 3, _tocPadBot = 7;
 
-/// Rows that fit on contents page [i] (the first one has the heading).
-int tocRowsOnPage(int i) => ((_a4h - (i == 0 ? _tocTop : _tocTopNext) - _tocBottom) / _tocRowH).floor();
+const double _tocMx = 40, _tocNumW = 52, _tocIdxW = 30;
+double get _tocTextW => _a4w - _tocMx * 2 - _tocIdxW - _tocNumW;
 
-/// Contents pages needed for [rows] rows — fixed row height, so known before the book is built.
-int tocPageCount(int rows) {
-  var n = 0;
-  for (var left = rows; left > 0; n++) {
-    left -= tocRowsOnPage(n);
+/// Height of one contents row in PDF points, measured from the same type as the renderer.
+double tocRowExtent(PdfContentsRow r) {
+  final desc = r.description.isNotEmpty ? r.description : r.title;
+  final d = _line1(desc, _uiStyle(size: 12.5, color: GColors.maroon, weight: FontWeight.w600), _tocTextW, maxLines: _tocDescLines);
+  var h = _tocPadTop + d.height;
+  final detail = [if (r.description.isNotEmpty) r.title, if (r.topic.isNotEmpty) 'विषय: ${r.topic}'].join(' · ');
+  if (detail.isNotEmpty || r.page > 0) {
+    final det = _line1(detail.isEmpty ? ' ' : detail, _uiStyle(size: 11, color: GColors.brown), _tocTextW);
+    h += _tocAfterDesc + det.height;
   }
-  return n;
+  return h + _tocPadBot;
 }
+
+/// Packs [rows] into contents pages using measured heights (first page has the heading).
+List<List<PdfContentsRow>> tocPaginate(List<PdfContentsRow> rows) {
+  if (rows.isEmpty) return const [];
+  final pages = <List<PdfContentsRow>>[];
+  var i = 0;
+  while (i < rows.length) {
+    final top = pages.isEmpty ? _tocTop : _tocTopNext;
+    var y = top;
+    final chunk = <PdfContentsRow>[];
+    while (i < rows.length) {
+      final h = tocRowExtent(rows[i]);
+      if (chunk.isNotEmpty && y + h > _a4h - _tocBottom) break;
+      chunk.add(rows[i]);
+      y += h;
+      i++;
+    }
+    if (chunk.isEmpty) {
+      chunk.add(rows[i]);
+      i++;
+    }
+    pages.add(chunk);
+  }
+  return pages;
+}
+
+/// Contents pages needed for [rows] — measured, so known before the book is built.
+int tocPageCount(List<PdfContentsRow> rows) => tocPaginate(rows).length;
 
 ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign align = TextAlign.left, int maxLines = 1}) {
   final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr, maxLines: maxLines, ellipsis: '…'))
@@ -526,31 +564,42 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
   }
   const numW = 52.0 * k, idxW = 30.0 * k;
   final textW = w - idxW - numW;
+  final links = <PdfLink>[];
   for (final (i, r) in rows.indexed) {
-    final top = y + i * _tocRowH * k;
+    final rowTop = y;
+    final top = y + _tocPadTop * k;
     final idx = _line1('${startIndex + i + 1}.', _uiStyle(size: 12 * k, color: GColors.brown, weight: FontWeight.w600), idxW);
     c.drawParagraph(idx, ui.Offset(mx, top + 2 * k));
-    // CP3 (Goutam: "description upar, granth details / page number niche"): the description
-    // first, whole (2–3 lines, not cut after one), a little bigger.
+    // Description first (up to 3 lines), then details + page number. Height follows the text.
     final desc = r.description.isNotEmpty ? r.description : r.title;
     final d = _line1(desc, _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w600), textW, maxLines: _tocDescLines);
     c.drawParagraph(d, ui.Offset(mx + idxW, top));
-    // Then the details: the praman / granth title and its विषय, with the page number.
     final detail = [if (r.description.isNotEmpty) r.title, if (r.topic.isNotEmpty) 'विषय: ${r.topic}'].join(' · ');
-    final dy = top + d.height + 4 * k;
-    if (detail.isNotEmpty) {
-      c.drawParagraph(_line1(detail, _uiStyle(size: 11 * k, color: GColors.brown), textW), ui.Offset(mx + idxW, dy));
+    var bottom = top + d.height;
+    if (detail.isNotEmpty || r.page > 0) {
+      final dy = bottom + _tocAfterDesc * k;
+      if (detail.isNotEmpty) {
+        c.drawParagraph(_line1(detail, _uiStyle(size: 11 * k, color: GColors.brown), textW), ui.Offset(mx + idxW, dy));
+      }
+      final n = _line1(r.page > 0 ? pdfPageLabel(r.page) : '', _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w700), numW + 10 * k, align: TextAlign.right);
+      c.drawParagraph(n, ui.Offset(pw - mx - numW - 10 * k, dy - 1 * k));
+      final det = _line1(detail.isEmpty ? ' ' : detail, _uiStyle(size: 11 * k, color: GColors.brown), textW);
+      bottom = dy + det.height;
     }
-    final n = _line1(r.page > 0 ? 'पेज ${r.page}' : '', _uiStyle(size: 12.5 * k, color: GColors.maroon, weight: FontWeight.w700), numW + 10 * k, align: TextAlign.right);
-    c.drawParagraph(n, ui.Offset(pw - mx - numW - 10 * k, dy - 1 * k));
-    final sep = top + (_tocRowH - 4) * k;
-    c.drawLine(ui.Offset(mx, sep), ui.Offset(pw - mx, sep), ui.Paint()..color = GColors.goldLight..strokeWidth = 1 * k);
+    y = bottom + _tocPadBot * k;
+    final sep = y - 3 * k;
+    c.drawLine(ui.Offset(mx, sep), ui.Offset(pw - mx, sep), ui.Paint()..color = GColors.goldLight..strokeWidth = 0.7 * k);
+    if (r.page > 0) {
+      final topPt = rowTop / k;
+      final botPt = y / k;
+      links.add(PdfLink(mx / k, _a4h - botPt, _a4w - 2 * (mx / k), botPt - topPt, r.page));
+    }
   }
   final image = await _guardRender(rec.endRecording().toImage(pw, ph));
   final data = await _guardRender(image.toByteData(format: ui.ImageByteFormat.rawRgba));
   image.dispose();
   if (data == null) return null;
-  return _TextImage(data.buffer.asUint8List(), pw, ph, _a4w, _a4h);
+  return _TextImage(data.buffer.asUint8List(), pw, ph, _a4w, _a4h, links: links);
 }
 
 /// One contents page as RGBA (tests / previews).
@@ -572,6 +621,10 @@ class BookPdfBuilder {
 
   /// The contents rows of the last build (empty when it had none).
   List<PdfContentsRow> contentsRows = const [];
+
+  /// 1-based numbers passed to [_stamp] during the last [build]/[buildToFile].
+  @visibleForTesting
+  final List<int> stampedPages = [];
 
   /// Round 7: a page picture that fails its checks is handed here once (delete it, download
   /// it again with priority); returns the fresh file, or null when that is impossible now.
@@ -616,11 +669,13 @@ class BookPdfBuilder {
   }
 
   void _stamp(PdfPageData page, int n) {
-    final s = '$n';
-    final tw = helveticaWidth(s, 11);
-    final w = page.w;
-    _rect(page, w - tw - 16, 6, tw + 10, 16, const Color(0xFFFFFBF3), alpha: 0.92);
-    page.ops.add(PdfOp.text(s, 11, w - tw - 11, 9, 0.482, 0.122, 0.18));
+    stampedPages.add(n);
+    final s = pdfPageLabel(n);
+    final tw = helveticaWidth(s, 12);
+    // Header / overlay badge at the top-left (PDF origin is bottom-left).
+    final y = page.h - 24;
+    _rect(page, 8, y, tw + 12, 18, const Color(0xFFFFFBF3), alpha: 0.92);
+    page.ops.add(PdfOp.text(s, 12, 14, y + 4, 0.482, 0.122, 0.18));
   }
 
   /// `Xm`
@@ -838,24 +893,25 @@ class BookPdfBuilder {
   /// CP4 "विषय सूची PDF": only the contents pages, drawn from the specs' text (no pictures
   /// are fetched). The rows are numbered; the page column is left out (there is no book).
   Future<void> _tocOnly(List<PdfSpec> o) async {
+    stampedPages.clear();
     final heading = o.firstWhere((s) => s.cover || s.topicCover, orElse: () => PdfSpec(title: '')).title.trim();
     String clean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
     final rows = [
       for (final s in o)
         if (!s.cover && !s.topicCover) PdfContentsRow(s.title.trim(), clean(s.subtitle, {s.title.trim()}), clean(s.body, {s.title.trim(), s.subtitle.trim()}), 0),
     ];
-    final pages = math.max(1, tocPageCount(rows.length));
+    final packed = rows.isEmpty ? [const <PdfContentsRow>[]] : tocPaginate(rows);
     var k = 0;
-    for (var i = 0; i < pages; i++) {
+    for (var i = 0; i < packed.length; i++) {
       _check();
-      final chunk = rows.sublist(k, math.min(rows.length, k + tocRowsOnPage(i)));
+      final chunk = packed[i];
       final img = await _renderContents(chunk, first: i == 0, startIndex: k, total: rows.length, heading: heading);
       if (img == null) throw StateError('contents not drawn');
       k += chunk.length;
       final page = _page(_a4w, _a4h, GColors.paper);
       _img(page, _rgbaImage(img), 0, 0, _a4w, _a4h);
       _stamp(page, i + 1);
-      onPage?.call(i + 1, pages);
+      onPage?.call(i + 1, packed.length);
     }
     contentsRows = rows;
   }
@@ -959,13 +1015,23 @@ class BookPdfBuilder {
         }
 
         final workers = List.generate(math.min(6, o.length), (_) => worker());
-        // विषय सूची: its page count is known up front (one fixed-height row per praman), so every
+        // विषय सूची: page count is measured from real row heights up front, so every
         // page after it is numbered right while streaming; it is drawn last and put in place.
         contentsRows = const [];
+        stampedPages.clear();
         final toc = contents && style != PdfStyle.original;
         final lead = toc ? o.takeWhile((x) => x.cover || x.topicCover).length : 0;
         final entries = toc ? [for (var e = lead; e < o.length; e++) if (!o[e].cover && !o[e].topicCover) e] : const <int>[];
-        final tocPages = tocPageCount(entries.length);
+        String tocClean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
+        PdfContentsRow tocProto(int e, int page) => PdfContentsRow(
+          o[e].title.trim(),
+          tocClean(o[e].subtitle, {o[e].title.trim()}),
+          tocClean(o[e].body, {o[e].title.trim(), o[e].subtitle.trim()}),
+          page,
+        );
+        // page: 1 reserves the details/page line so the later real page numbers don't shift packing.
+        final tocChunks = tocPaginate([for (final e in entries) tocProto(e, 1)]);
+        final tocPages = tocChunks.length;
         var tocAt = 0;
         final startPage = <int, int>{};
         for (var e = 0; e < o.length; e++) {
@@ -1000,20 +1066,19 @@ class BookPdfBuilder {
         await Future.wait(workers);
         _check();
         if (tocPages > 0) {
-          String clean(String v, Set<String> not) => not.contains(v.trim()) ? '' : v.trim();
-          final rows = [
-            for (final e in entries)
-              PdfContentsRow(o[e].title.trim(), clean(o[e].subtitle, {o[e].title.trim()}), clean(o[e].body, {o[e].title.trim(), o[e].subtitle.trim()}), startPage[e] ?? 0),
-          ];
+          final rows = [for (final e in entries) tocProto(e, startPage[e] ?? 0)];
           var k = 0;
-          for (var i = 0; i < tocPages; i++) {
+          for (var i = 0; i < tocChunks.length; i++) {
             _check();
-            final chunk = rows.sublist(k, math.min(rows.length, k + tocRowsOnPage(i)));
+            final chunk = rows.sublist(k, k + tocChunks[i].length);
             final img = await _renderContents(chunk, first: i == 0, startIndex: k, total: rows.length);
             if (img == null) throw StateError('contents not drawn');
             k += chunk.length;
             final page = _page(_a4w, _a4h, GColors.paper)..insertAt = tocAt + i;
+            page.tocAt = tocAt;
+            page.tocCount = tocPages;
             _img(page, _rgbaImage(img), 0, 0, _a4w, _a4h);
+            page.links.addAll(img.links);
             _stamp(page, tocAt + i + 1);
           }
           await flush();

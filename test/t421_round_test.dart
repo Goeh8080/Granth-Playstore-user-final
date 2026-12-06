@@ -145,6 +145,6 @@ void main() {
     final shell = File('lib/screens/home_shell.dart').readAsStringSync();
     expect(shell, isNot(contains('NavHoldTrigger')));
     expect(shell, isNot(contains('NavMicButton')));
-    expect(shell, contains("onTap: () => AppNav.I.openLink('#/ai')"));
+    expect(shell.contains("AppNav.I.openLink('#/ai')") || shell.contains('AppNav.I.openLink(t.\$3)'), isTrue, reason: 'the centre tab still opens #/ai as a link so Back returns');
   });
 }

@@ -7,8 +7,9 @@ import 'package:granthprabandhan/state/router.dart';
 import 'helpers.dart';
 import 'links_grid_test.dart' show settle;
 
-/// CP3 follow-up: in-app lists (Topics, a granth's / topic's प्रमाण) lead with the full
-/// description, the title / details below — like the PDF विषय सूची.
+/// Topic cards: heading (numbered title) on top, description below.
+/// प्रमाण cards keep the previous order (description first) unless changed.
+/// Only the PDF विषय सूची uses description-then-title.
 void main() {
   setUp(() async {
     await setUpApp();
@@ -21,7 +22,7 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('topic cards: description above the numbered title', (t) async {
+  testWidgets('topic cards: numbered title above the description', (t) async {
     await boot(t);
     AppNav.I.go('#/topics');
     await settle(t);
@@ -29,7 +30,7 @@ void main() {
     final desc = find.byKey(ValueKey('topic-desc-${topic.id}'));
     await t.scrollUntilVisible(desc, 300, scrollable: find.byType(Scrollable).first);
     final title = find.text('${topic.position}. ${topic.title}');
-    expect(t.getRect(desc).top, lessThan(t.getRect(title).top));
+    expect(t.getRect(title).top, lessThan(t.getRect(desc).top), reason: 'heading on top, description below');
     expect(t.takeException(), isNull);
   });
 

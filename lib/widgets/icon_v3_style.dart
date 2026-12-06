@@ -38,7 +38,7 @@ abstract final class GranthIconStyle {
   /// One continuous diagonal sweep (matches the header mala shine).
   static Duration shimmerPeriod = const Duration(milliseconds: 2500);
 
-  /// `default` (current tiles) or `gold_rim` (bundled pack icons / drawn gold rim fallback).
+  /// `default` (borderless tiles, shine kept) or `gold_rim` (bundled pack icons / drawn gold rim fallback).
   static String pack = 'default';
   static bool get glossy => pack == 'gold_rim';
 
@@ -303,29 +303,29 @@ void paintTileV3(
         stops: const [0.6, 1.0],
       ).createShader(kTileRectV3),
   );
-  // 4) the rim: a crisp darker hairline (and a faint light one in dark theme).
-  c.drawRRect(
-    r,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.008
-      ..color = Color.lerp(
-        p.bottom,
-        Colors.black,
-        deep ? 0.25 : 0.1,
-      )!.withValues(alpha: deep ? 0.55 : 0.35),
-  );
-  if (dark) {
+  // 4) Optional gold-rim pack only: a hairline + gold metal rim. The default pack is
+  // borderless (shine / sheen still paint after the symbol).
+  if (GranthIconStyle.glossy) {
     c.drawRRect(
-      r.inflate(0.006),
+      r,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.006
-        ..color = Colors.white.withValues(alpha: 0.10),
+        ..strokeWidth = 0.008
+        ..color = Color.lerp(
+          p.bottom,
+          Colors.black,
+          deep ? 0.25 : 0.1,
+        )!.withValues(alpha: deep ? 0.55 : 0.35),
     );
-  }
-  // Optional glossy pack: a gold metal rim around the same rounded tile.
-  if (GranthIconStyle.glossy) {
+    if (dark) {
+      c.drawRRect(
+        r.inflate(0.006),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.006
+          ..color = Colors.white.withValues(alpha: 0.10),
+      );
+    }
     c.drawRRect(
       r,
       Paint()

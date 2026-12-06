@@ -58,6 +58,18 @@ class NativeBridge {
     }
   }
 
+  /// First 24 hex of sha256("granth-dev|"+ANDROID_ID). Empty off-device / non-Android.
+  /// The raw ANDROID_ID never leaves the native side.
+  static Future<String?> hashedDeviceKey() async {
+    try {
+      final r = await _ch.invokeMethod<String>('deviceKey').timeout(const Duration(seconds: 3));
+      final s = r?.trim() ?? '';
+      return s.isEmpty ? null : s;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Notification questions that need an answer: `notifState` → {sdk, granted, enabled},
   /// `askNotifications` → bool (waits for the Android 13+ permission dialog),
   /// `openNotificationSettings` → bool. Null off-device or on error; never throws.

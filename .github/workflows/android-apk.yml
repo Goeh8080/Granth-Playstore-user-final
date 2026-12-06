@@ -252,8 +252,9 @@ jobs:
         if: always()
         run: rm -f android/key.properties android/app/google-services.json "$RUNNER_TEMP/satlok.keystore" "$RUNNER_TEMP/dd.json"
 
-  # t430 (Goutam): desktop Windows build (unsigned). Separate job, so it never blocks the
-  # Android release files above; continue-on-error. The iOS job was removed (Dec 5).
+  # t430 / Dec 6: desktop Windows build (unsigned) as a single Inno Setup installer .exe,
+  # not a zip of exe+dlls+data. Separate job, so it never blocks the Android release files
+  # above; continue-on-error. The iOS job was removed (Dec 5).
   windows:
     runs-on: windows-latest
     continue-on-error: true
@@ -274,15 +275,23 @@ jobs:
       - name: Build Windows (release, unsigned)
         shell: bash
         run: flutter build windows --release
-      - name: Zip
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+      - name: Build Windows installer (single Setup.exe)
         shell: pwsh
         run: |
           $v = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value)
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=$v" "windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/Granth-Windows-$v.zip" -Force
+          Copy-Item "build\windows\installer\Granth-Windows-$v-Setup.exe" "dist\Granth-Windows-$v-Setup.exe"
           "GRANTH_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/Granth-Windows-${{ env.GRANTH_VERSION }}.zip
+          name: Granth-Windows-${{ env.GRANTH_VERSION }}-Setup.exe
+          path: dist/Granth-Windows-${{ env.GRANTH_VERSION }}-Setup.exe
           archive: false
           if-no-files-found: error

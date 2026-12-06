@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
+import '../services/analytics.dart';
 import '../services/api.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
@@ -192,7 +193,7 @@ class PramanCard extends StatelessWidget {
   static Widget _still(ui.Image? image, {required bool thumb}) {
     if (image == null) return const SizedBox.shrink();
     final radius = thumb ? 6.0 : 8.0;
-    Widget img = RawImage(image: image, width: thumb ? 52 : double.infinity, height: thumb ? 52 : null, fit: thumb ? BoxFit.cover : BoxFit.fitWidth, filterQuality: FilterQuality.high);
+    Widget img = RawImage(image: image, width: thumb ? 52 : double.infinity, height: thumb ? 52 : null, fit: thumb ? BoxFit.cover : BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.high);
     if (!thumb) img = AspectRatio(aspectRatio: image.width / image.height, child: img);
     return Padding(
       padding: EdgeInsets.only(top: thumb ? 0 : 12),
@@ -269,7 +270,7 @@ class PramanCard extends StatelessWidget {
               if (e.topicTitle.isNotEmpty) Pill(label: e.topicTitle, tone: PillTone.topic, onTap: () => AppNav.I.go('#/pramans?topic=${e.topicId}')),
               if (e.granthTitle.isNotEmpty) Pill(icon: 'library', label: e.granthTitle, onTap: () => AppNav.I.go('#/pramans?granth=${e.granthId}')),
               Pill(icon: 'library', label: '$index/$total'),
-              if (pdf == null) Pill(icon: 'share-2', label: 'Share', onTap: () => FileActions.shareText(e.title, shareLink('praman', e.id))),
+              if (pdf == null) Pill(icon: 'share-2', label: 'Share', onTap: () { Analytics.I.fb('praman_share', {'praman_id': e.id}); FileActions.shareText(e.title, shareLink('praman', e.id)); }),
               if (pdf == null) Pill(label: 'PDF', tone: PillTone.maroon, onTap: () => askPdf(context, PramanPdfRequest(e))),
             ]),
           ),

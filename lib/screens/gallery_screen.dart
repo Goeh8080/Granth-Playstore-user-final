@@ -12,11 +12,14 @@ import '../state/toast.dart';
 import '../state/ui_prefs.dart';
 import '../theme/colors.dart';
 import '../widgets/common.dart';
+import '../widgets/pdf_cover_thumb.dart';
+import 'bhakti_bodh.dart';
 import '../widgets/granth_image.dart' show displayDecodeWidth;
 import '../widgets/zoom.dart';
 import '../widgets/live_panel.dart';
 import '../widgets/overlays.dart';
 import '../widgets/panel.dart';
+import '../theme/ios_transitions.dart';
 
 /// `qh` — Gallery: saved pictures and PDFs, with folders.
 class GalleryPanel extends StatefulWidget {
@@ -175,6 +178,17 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
     ]);
   }
 
+  void _openPdf(GalleryItem e) {
+    Navigator.of(context).push(granthRoute<void>(
+      builder: (_) => EbookReaderPage(
+        key: ValueKey('ebook-reader-gallery-${e.id}'),
+        book: GurujiBook(e.title, e.fileName.isEmpty ? 'book.pdf' : e.fileName),
+        pdfPath: e.filePath,
+        playOpen: false,
+      ),
+    ));
+  }
+
   Widget _card(GalleryItem e) {
     final pdf = e.kind == GalleryKind.pdf;
     Widget media;
@@ -186,28 +200,12 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
           builder: (_, zoomed, _) => Image.file(File(e.filePath), width: double.infinity, fit: BoxFit.fitWidth, cacheWidth: zoomed ? null : displayDecodeWidth(context, MediaQuery.sizeOf(context).width),
             filterQuality: FilterQuality.high, errorBuilder: (_, _, _) => const Skeleton())),
       );
-    } else if (e.previewPath != null && File(e.previewPath!).existsSync()) {
-      media = ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          color: GColors.paper,
-          height: 180,
-          width: double.infinity,
-          child: Image.file(File(e.previewPath!), fit: BoxFit.cover, alignment: Alignment.topCenter),
-        ),
-      );
     } else {
-      media = Container(
-        constraints: const BoxConstraints(minHeight: 120),
-        width: double.infinity,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: GColors.maroon, borderRadius: BorderRadius.circular(8)),
-        child: Text('PDF', style: GText.display(size: 28, color: GColors.goldLight)),
-      );
+      media = PdfCoverThumb(pdfPath: e.filePath, previewPath: e.previewPath, coverUrl: e.coverUrl, cacheName: e.id, height: 180);
     }
     final d = DateTime.fromMillisecondsSinceEpoch(e.createdAt);
     return GCard(
-      onTap: pdf ? () => FileActions.open(e.filePath, e.fileName) : null,
+      onTap: pdf ? () => _openPdf(e) : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: EdgeInsets.only(top: pdf && (e.previewPath == null) ? 0 : 12), child: media),
         Text(e.title, style: GText.script(size: 18, color: GColors.maroon)),
@@ -223,7 +221,7 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
           width: double.infinity,
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: GColors.creamDark))),
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Pill(label: pdf ? 'PDF खोलें' : 'खोलें', onTap: () => pdf ? FileActions.open(e.filePath, e.fileName) : _view(e)),
+            Pill(label: pdf ? 'PDF खोलें' : 'खोलें', onTap: () => pdf ? _openPdf(e) : _view(e)),
             Pill(label: 'सेव', onTap: () async {
               final ok = await FileActions.exportToDevice(e.filePath, e.fileName);
               Toast.show(ok ? (pdf ? 'Downloads में सेव हो गया' : 'एल्बम में सेव हो गया') : 'Download failed');

@@ -283,16 +283,16 @@ class CatalogStore extends ChangeNotifier {
     _listen();
     _watchSaves();
     if (online) {
-      // Lists / manifest always refresh. File downloads run only after the user
-      // taps Settings → App offline करें.
+      // Lists / manifest always refresh. Automatic file downloads run only if the
+      // user turned Settings → App offline करें on, and at most once per day.
       final early = hasData;
-      if (early && offlineModeOn()) savePages(verify: true);
+      if (early) _autoSavePages(verify: true);
       final changed = await sync();
-      if (hasData && offlineModeOn()) {
+      if (hasData) {
         if (!early) {
-          savePages(verify: true);
+          _autoSavePages(verify: true);
         } else if (changed) {
-          savePages(verify: true);
+          _autoSavePages(verify: true);
         }
       }
     } else if (hasData) {
@@ -318,13 +318,13 @@ class CatalogStore extends ChangeNotifier {
         _net = r;
         // "Download only on WiFi": the waiting download starts when WiFi comes back, and a
         // running background download stops when the phone leaves WiFi.
-        if (now && online && !wasWifi && onWifi && _wifiOnly() && hasData && offlineModeOn()) savePages();
+        if (now && online && !wasWifi && onWifi && _wifiOnly() && hasData) _autoSavePages();
         if (wasWifi && !onWifi && _wifiOnly() && _saveActive && !images.manual) stopSave();
         if (now && !online) {
           online = true;
           notifyListeners();
           onReconnect?.call();
-          sync().then((_) { if (offlineModeOn()) savePages(verify: true); });
+          sync().then((_) { _autoSavePages(verify: true); });
         } else if (!now && online) {
           online = false;
           status = syncedAt != null ? SyncStatus.offline : SyncStatus.error;
@@ -355,6 +355,34 @@ class CatalogStore extends ChangeNotifier {
   /// Kept as an alias: older call sites meant "background file download is allowed".
   static bool autoDownloadOn() => offlineModeOn();
 
+  /// Clock for the once-per-day cap (replaceable in tests).
+  @visibleForTesting
+  static DateTime Function() offlineClock = DateTime.now;
+
+  static String _offlineDay() => offlineClock().toUtc().toIso8601String().substring(0, 10);
+
+  /// True when the user opted in and an automatic file pass has not already run today (UTC).
+  static bool offlineDueToday() {
+    if (!offlineModeOn()) return false;
+    return Store.I.getString(Store.kOfflineLastRun) != _offlineDay();
+  }
+
+  static void markOfflineRan() {
+    Store.I.setString(Store.kOfflineLastRun, _offlineDay());
+  }
+
+  /// Automatic / background file save: only if offline mode is on, it is due today, and
+  /// (when Wi-Fi-only is set) the phone is on Wi-Fi. Manual Settings / सिंक uses [savePages] with `manual: true`.
+  void _autoSavePages({bool verify = false}) {
+    if (!offlineDueToday()) return;
+    if (_wifiOnly() && !onWifi) return;
+    markOfflineRan();
+    savePages(verify: verify);
+  }
+
+  /// Settings / tests: same once-per-day + opt-in gates as the background auto path.
+  void tryAutoSavePages({bool verify = false}) => _autoSavePages(verify: verify);
+
   /// For tests: pretend the phone is on these networks.
   @visibleForTesting
   void debugSetNet(List<ConnectivityResult> r) => _net = r;
@@ -370,14 +398,14 @@ class CatalogStore extends ChangeNotifier {
     if (!online || !_foreground || _syncing != null || !autoSyncOn()) return;
     final changed = await sync(silent: true);
     if (!hasData) return;
-    if (offlineModeOn() && (changed || (!_saveActive && savedPages < _all.length))) savePages();
+    if (changed || (!_saveActive && savedPages < _all.length)) _autoSavePages();
   }
 
   /// Retry button on the home screen.
   Future<void> retry() async {
     online = true;
     await sync();
-    if (hasData && offlineModeOn()) savePages(verify: true);
+    if (hasData) _autoSavePages(verify: true);
   }
 
   DateTime _lastResume = DateTime.now();
@@ -908,7 +936,7 @@ class CatalogStore extends ChangeNotifier {
     } finally {
       _revalidating = false;
     }
-    if (changed.isNotEmpty) savePages();
+    if (changed.isNotEmpty) _autoSavePages();
     return changed.length;
   }
 

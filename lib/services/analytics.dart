@@ -81,7 +81,37 @@ class Analytics with WidgetsBindingObserver {
 
   /// Firebase `logScreenView(screenName)` (GA4 screen_view).
   static void Function(String screen)? screenForward;
+
+  /// Firebase `setUserId` (null clears).
+  static void Function(String? userId)? userIdForward;
+
+  /// Firebase `setUserProperty`. Value null clears the property.
+  static void Function(String name, String? value)? userPropertyForward;
+
+  /// Loads the hashed `device_key` (never the raw ANDROID_ID). Tests may replace this.
+  static Future<String?> Function()? deviceKeyLoader;
+
   static const namedEvents = {'folder_open', 'granth_open', 'topic_open', 'praman_open', 'ai_answer', 'ai_fail', 'pdf_download', 'app_open'};
+
+  /// After login / at start when signed in: setUserId + user property `gid` (the Firebase uid).
+  /// On logout pass null to clear both. Never a name, email or phone.
+  static void applyUser(String? uid) {
+    final id = (uid == null || uid.isEmpty) ? null : uid;
+    try {
+      userIdForward?.call(id);
+    } catch (_) {}
+    try {
+      userPropertyForward?.call('gid', id);
+    } catch (_) {}
+  }
+
+  /// Sets user property `device_key` (first 24 hex of sha256("granth-dev|"+ANDROID_ID)).
+  static void applyDeviceKey(String? key) {
+    if (key == null || key.isEmpty) return;
+    try {
+      userPropertyForward?.call('device_key', key);
+    } catch (_) {}
+  }
 
   /// Firebase Analytics only (primary source): mirrors every /events counter as an event.
   /// String values only; never throws into the app.
@@ -181,9 +211,19 @@ class Analytics with WidgetsBindingObserver {
       _onNav();
       // The first upload attempt waits a little: the first screen comes first.
       Timer(const Duration(seconds: 20), () => unawaited(flush(force: false)));
+      unawaited(_loadDeviceKey());
     } catch (e) {
       log('analytics: start: $e');
     }
+  }
+
+  Future<void> _loadDeviceKey() async {
+    try {
+      final loader = deviceKeyLoader;
+      if (loader == null) return;
+      final key = await loader();
+      applyDeviceKey(key);
+    } catch (_) {}
   }
 
   @override

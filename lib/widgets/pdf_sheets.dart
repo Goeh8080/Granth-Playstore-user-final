@@ -16,7 +16,7 @@ import '../services/pdf_notify.dart';
 import '../services/pdf_queue.dart';
 import '../services/remote_config.dart';
 import '../state/router.dart';
-import '../services/storage.dart';
+import '../services/storage_inventory.dart';
 import '../state/motion.dart';
 import '../state/toast.dart';
 import '../state/ui_prefs.dart';
@@ -972,6 +972,7 @@ class _StorageBlock extends StatefulWidget {
 
 class _StorageBlockState extends State<_StorageBlock> {
   int? _bytes;
+  List<StoredDoc> _docs = const [];
 
   @override
   void initState() {
@@ -981,12 +982,13 @@ class _StorageBlockState extends State<_StorageBlock> {
 
   Future<void> _measure() async {
     try {
-      final b = await Store.I.imagesBytes();
-      if (mounted) setState(() => _bytes = b);
+      final docs = await StorageInventory.listDocs();
+      final b = StorageInventory.totalUsedBytes();
+      if (mounted) setState(() { _docs = docs; _bytes = b; });
     } catch (_) {}
   }
 
-  static String mb(int b) => b >= 1 << 30 ? '${(b / (1 << 30)).toStringAsFixed(1)} GB' : '${(b / (1 << 20)).toStringAsFixed(b < 10 << 20 ? 1 : 0)} MB';
+  static String mb(int b) => StorageInventory.formatBytes(b);
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ImageProgress>(
@@ -996,6 +998,7 @@ class _StorageBlockState extends State<_StorageBlock> {
       final total = s.allPages;
       final done = s.savedPages;
       final busy = p.running && p.manual;
+      final listed = _docs.fold<int>(0, (a, d) => a + d.bytes);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Column(
@@ -1008,7 +1011,7 @@ class _StorageBlockState extends State<_StorageBlock> {
             const SizedBox(height: 6),
             Text(
               key: const ValueKey('set-storage-text'),
-              total > 0 ? 'सेव पेज $done / $total · ${_bytes == null ? '…' : mb(_bytes!)}' : 'पेज की सूची अभी नहीं आई',
+              total > 0 ? 'सेव पेज $done / $total · कुल ${ _bytes == null ? '…' : mb(_bytes!)}' : 'कुल ${_bytes == null ? '…' : mb(_bytes!)}',
               style: GText.sans(size: 14, color: GColors.brown),
             ),
             const SizedBox(height: 8),
@@ -1029,8 +1032,57 @@ class _StorageBlockState extends State<_StorageBlock> {
                           _measure();
                         },
                 ),
+                if (_docs.isNotEmpty)
+                  Pill(
+                    key: const ValueKey('storage-clear-all'),
+                    direct: true,
+                    icon: 'trash-2',
+                    label: 'सभी हटाएँ',
+                    tone: PillTone.plain,
+                    onTap: () async {
+                      if (!await confirmPop(context, 'सारी डाउनलोड की हुई पुस्तकें और PDF हटा दें? यह वापस नहीं होंगी।')) return;
+                      await StorageInventory.clearAll();
+                      await _measure();
+                      Toast.show('स्टोरेज साफ़ हो गया');
+                    },
+                  ),
               ],
             ),
+            if (_docs.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                key: const ValueKey('storage-docs-heading'),
+                'पुस्तकें और PDF · ${mb(listed)}',
+                style: GText.sans(size: 14, weight: FontWeight.w700, color: GColors.maroon),
+              ),
+              const SizedBox(height: 6),
+              for (final d in _docs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    key: ValueKey('storage-item-${d.id}'),
+                    children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 13, weight: FontWeight.w600, color: GColors.brown)),
+                          Text(mb(d.bytes), style: GText.sans(size: 12, color: GColors.muted)),
+                        ]),
+                      ),
+                      Pill(
+                        key: ValueKey('storage-delete-${d.id}'),
+                        direct: true,
+                        label: 'हटाएँ',
+                        onTap: () async {
+                          final ok = await confirmPop(context, 'यह फ़ाइल हटाएँ?\n${d.title}');
+                          if (!ok || !context.mounted) return;
+                          await StorageInventory.delete(d);
+                          await _measure();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
         ),
       );

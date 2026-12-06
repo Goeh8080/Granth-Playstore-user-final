@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/device_profile.dart';
@@ -17,6 +18,7 @@ import '../widgets/panel.dart';
 export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
 export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, AartiMiniPlayer, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
+import '../theme/ios_transitions.dart';
 
 /// CP10 (Goutam) — भक्ति बोध, opened only from the ☰ menu (never on the dashboard): two
 /// square cards, आरती (मंगलाचरण and the three daily aartis; a tap opens the in-app audio player) and गुरुजी की पुस्तकें
@@ -38,7 +40,7 @@ class BhaktiBodhPage extends StatelessWidget {
         SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AartiPage())))),
+              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(granthRoute(builder: (_) => const AartiPage())))),
               const SizedBox(width: 14),
               Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${configuredBooks().length} पुस्तकें', onTap: () => AppNav.I.go('#/bhakti/books'))),
             ]),
@@ -176,24 +178,42 @@ class GurujiBooksPage extends StatefulWidget {
 
 class _GurujiBooksPageState extends State<GurujiBooksPage> {
   final Map<String, double> _progress = {};
+  final Map<String, CancelToken> _tokens = {};
+
+  void _cancelDownload(String file) {
+    final t = _tokens.remove(file);
+    if (t != null && !t.isCancelled) t.cancel('user');
+  }
+
+  @override
+  void dispose() {
+    for (final t in _tokens.values) {
+      if (!t.isCancelled) t.cancel('user');
+    }
+    _tokens.clear();
+    super.dispose();
+  }
 
   Future<void> _open(GurujiBook b) async {
     final f = bookFile(b);
     if (!f.existsSync()) {
       if (_progress.containsKey(b.file)) return;
+      final token = CancelToken();
+      _tokens[b.file] = token;
       setState(() => _progress[b.file] = 0);
-      final err = await downloadEbookPdf(url: b.url, dest: f, onProgress: (p) {
+      final err = await downloadEbookPdf(url: b.url, dest: f, cancelToken: token, onProgress: (p) {
         if (mounted) setState(() => _progress[b.file] = p);
       });
+      _tokens.remove(b.file);
       if (!mounted) return;
       setState(() => _progress.remove(b.file));
       if (err != null) {
-        Toast.show(err);
+        if (err != kEbookDownloadCancelled) Toast.show(err);
         return;
       }
     }
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(granthRoute(
       builder: (_) => EbookReaderPage(key: ValueKey('ebook-reader-${b.file}'), book: b, pdfPath: f.path, playOpen: !DeviceProfile.I.small),
     ));
   }
@@ -204,11 +224,11 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
     Widget img;
     final cw = displayDecodeWidth(context, 180);
     if (b.coverUrl != null && b.coverUrl!.isNotEmpty) {
-      img = Image.network(b.coverUrl!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => Image.asset(a ?? 'assets/brand/ebook/covers/gyanganga.jpg', fit: BoxFit.cover, cacheWidth: cw));
+      img = Image.network(b.coverUrl!, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => Image.asset(a ?? 'assets/brand/ebook/covers/gyanganga.jpg', fit: BoxFit.contain, alignment: Alignment.center, cacheWidth: cw));
     } else if (a != null) {
-      img = Image.asset(a, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
+      img = Image.asset(a, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else if (cached.existsSync()) {
-      img = Image.file(cached, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
+      img = Image.file(cached, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else {
       img = const ColoredBox(color: Color(0xFFF5E6C8), child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)));
     }
@@ -240,13 +260,20 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(
                   child: Stack(fit: StackFit.expand, children: [
-                    DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]), child: _coverOf(b)),
+                    DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFF5E6C8), borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]), child: _coverOf(b)),
                     Positioned.fill(child: KeyedSubtree(key: ValueKey('book-cover-${b.file}'), child: const SizedBox.expand())),
                     if (p != null)
                       ColoredBox(color: const Color(0x88000000), child: Center(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text('Downloading · ${(p * 100).round()}%', style: GText.sans(size: 11, weight: FontWeight.w700, color: GColors.goldLight)),
+                        Text(p == 0 ? 'Downloading…' : 'Downloading · ${(p * 100).round()}%', style: GText.sans(size: 11, weight: FontWeight.w700, color: GColors.goldLight)),
                         const SizedBox(height: 6),
                         ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: p == 0 ? null : p, minHeight: 4, color: GColors.gold, backgroundColor: const Color(0x44FFFFFF))),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          key: ValueKey('book-download-cancel-${b.file}'),
+                          onPressed: () => _cancelDownload(b.file),
+                          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), minimumSize: const Size(0, 28), foregroundColor: GColors.goldLight),
+                          child: Text('रद्द करें', style: GText.sans(size: 12, weight: FontWeight.w800, color: GColors.goldLight)),
+                        ),
                       ])))),
                   ]),
                 ),

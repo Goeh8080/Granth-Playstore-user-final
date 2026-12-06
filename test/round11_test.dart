@@ -407,7 +407,7 @@ void main() {
   });
 
   // ------------------------------------------------------------------------------------
-  group('menu: तत्त्व AI से पूछे (the chat)', () {
+  group('तत्त्व AI via the bottom nav (menu entry removed)', () {
     setUp(() {
       Retriever.I.reset();
       ChatController.I = ChatController(client: AiClient(endpoint: 'http://x'), store: ChatStore.fresh());
@@ -419,25 +419,26 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    testWidgets('sits directly above Photo Highlighter, same row style, the other entries untouched', (t) async {
+    testWidgets('hamburger no longer lists तत्त्व AI; Photo Highlighter and the other entries stay', (t) async {
       await openApp(t);
       await openMenu(t);
-      const order = ['landmark', 'clipboard-list', 'library', 'image', 'sparkles', 'highlighter'];
+      const order = ['landmark', 'clipboard-list', 'library', 'image', 'highlighter'];
       final ys = [for (final k in order) t.getTopLeft(find.byKey(ValueKey('nav-$k'))).dy];
       for (var i = 1; i < ys.length; i++) {
         expect(ys[i], greaterThan(ys[i - 1]), reason: '${order[i]} below ${order[i - 1]}');
       }
-      expect(find.text('तत्त्व AI से पूछे'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nav-sparkles')), findsNothing);
+      expect(find.text('तत्त्व AI से पूछे'), findsNothing);
       expect(find.text('PHOTO HIGHLIGHTER'), findsOneWidget);
-      final h = t.getSize(find.byKey(const ValueKey('nav-image'))).height;
-      expect(t.getSize(find.byKey(const ValueKey('nav-sparkles'))).height, h);
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('opens the chat (header, text box); Back goes to the dashboard', (t) async {
+    testWidgets('opens the chat from tab-ai (header, text box); Back goes to the dashboard', (t) async {
       await openApp(t);
-      await openMenu(t);
-      await fingerTap(t, find.byKey(const ValueKey('nav-sparkles')), wobble: Offset.zero);
+      UiPrefs.I.taskbar = true;
+      await settle(t, 8);
+      expect(find.byKey(const ValueKey('tab-ai')), findsOneWidget);
+      await fingerTap(t, find.byKey(const ValueKey('tab-ai')), wobble: Offset.zero);
       await settle(t, 10);
       expect(AppNav.I.hash, '#/ai');
       expect(AppNav.I.menuOpen, isFalse);

@@ -31,7 +31,9 @@ void main() {
     ];
     final b = BookPdfBuilder(contents: true);
     final pdf = await t.runAsync(() => b.build(specs, PdfStyle.fill90));
-    final toc = tocPageCount(40);
+    final toc = tocPageCount([
+      for (var i = 0; i < 40; i++) PdfContentsRow('प्रमाण ${i + 1}', 'विषय ${i % 3}', 'विवरण ${i + 1}', 1),
+    ]);
     expect(toc, greaterThanOrEqualTo(2));
     expect(pdfPages(pdf!), 1 + toc + 40);
     expect(b.contentsRows, hasLength(40));

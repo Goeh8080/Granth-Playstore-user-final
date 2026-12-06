@@ -1,7 +1,7 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import 'ios_transitions.dart';
 
 /// Exact palette from the original web app (`@layer theme` in index.html).
 class GColors {
@@ -94,10 +94,8 @@ ThemeData buildTheme({bool ios = false}) {
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: GColors.text, displayColor: GColors.text, fontFamily: GFonts.sans),
     textSelectionTheme: const TextSelectionThemeData(cursorColor: GColors.saffron, selectionHandleColor: GColors.saffron),
-    pageTransitionsTheme: PageTransitionsTheme(builders: {
-      TargetPlatform.android: ios ? const CupertinoPageTransitionsBuilder() : const FadeForwardsPageTransitionsBuilder(),
-    }),
-    dialogTheme: ios ? DialogThemeData(backgroundColor: t.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))) : null,
-    bottomSheetTheme: ios ? const BottomSheetThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26)))) : null,
+    pageTransitionsTheme: GranthPageTransitionsBuilder.theme,
+    dialogTheme: DialogThemeData(backgroundColor: t.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ios ? 24 : 16))),
+    bottomSheetTheme: const BottomSheetThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26)))),
   );
 }

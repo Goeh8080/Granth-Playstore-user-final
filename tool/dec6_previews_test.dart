@@ -1,8 +1,9 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
@@ -11,7 +12,6 @@ import 'package:granthprabandhan/services/content_manifest.dart';
 import 'package:granthprabandhan/services/pdf_builder.dart';
 import 'package:granthprabandhan/state/router.dart';
 import 'package:granthprabandhan/state/ui_prefs.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../test/helpers.dart';
 import '../test/links_grid_test.dart' show settle;
@@ -48,9 +48,16 @@ void main() {
     final key = GlobalKey();
     await t.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    ContentManifest.I.debugSet(const ParsedContent(hasCounter: true, counterTheme: 'dark'));
+    ContentManifest.I.debugSet(
+      const ParsedContent(hasCounter: true, counterTheme: 'dark'),
+    );
     UiPrefs.I.taskbar = true;
-    await t.pumpWidget(RepaintBoundary(key: key, child: const GranthApp(splash: false, links: false)));
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: const GranthApp(splash: false, links: false),
+      ),
+    );
     await settle(t, 12);
     await t.runAsync(() => _precache(t));
     await t.pump();
@@ -82,7 +89,12 @@ void main() {
 
     final rows = [
       for (var i = 0; i < 8; i++)
-        PdfContentsRow('प्रमाण ${i + 1}', 'विषय ${(i % 3) + 1}', 'विवरण ${i + 1} — विषय सूची पेज संख्या ${i + 3}) से मेल खाती है।', i + 3),
+        PdfContentsRow(
+          'प्रमाण ${i + 1}',
+          'विषय ${(i % 3) + 1}',
+          'विवरण ${i + 1} — विषय सूची पेज संख्या ${i + 3}) से मेल खाती है।',
+          i + 3,
+        ),
     ];
     final page = await t.runAsync(() => debugContentsPage(rows));
     expect(page, isNotNull);
@@ -90,13 +102,17 @@ void main() {
     await t.runAsync(() async {
       final c = Completer<void>();
       late ui.Image img;
-      ui.decodeImageFromPixels(rgba, page.w, page.h, ui.PixelFormat.rgba8888, (im) {
+      ui.decodeImageFromPixels(rgba, page.w, page.h, ui.PixelFormat.rgba8888, (
+        im,
+      ) {
         img = im;
         c.complete();
       });
       await c.future;
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      File('$_out/preview_vishay_suchi.png').writeAsBytesSync(data!.buffer.asUint8List());
+      File(
+        '$_out/preview_vishay_suchi.png',
+      ).writeAsBytesSync(data!.buffer.asUint8List());
       img.dispose();
     });
     expect(File('$_out/preview_counter.png').existsSync(), isTrue);

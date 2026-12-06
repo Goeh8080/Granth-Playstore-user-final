@@ -25,42 +25,55 @@ void main() {
   testWidgets('button sits just left of settings in the top bar', (t) async {
     await boot(t);
     final btn = t.getRect(find.byKey(const ValueKey('mast-counter')));
-    final settings = t.getRect(find.byWidgetPredicate((w) => w is GIcon && w.name == 'settings').first);
+    final settings = t.getRect(
+      find.byWidgetPredicate((w) => w is GIcon && w.name == 'settings').first,
+    );
     expect(btn.right, lessThan(settings.left));
     expect(settings.left - btn.right, lessThan(24));
     expect((btn.center.dy - settings.center.dy).abs(), lessThan(4));
   });
 
-  testWidgets('full page: count, reset to 0, persists; light/dark follow theme_mode', (t) async {
-    await boot(t);
-    await t.tap(find.byKey(const ValueKey('mast-counter')));
-    await settle(t);
-    expect(find.byKey(const ValueKey('counter-page')), findsOneWidget);
-    expect(find.byKey(const ValueKey('counter-sheet')), findsNothing);
-    for (var i = 0; i < 3; i++) {
-      await t.tap(find.byKey(const ValueKey('counter-add')));
-      await t.pump(const Duration(milliseconds: 200));
-    }
-    await settle(t);
-    expect(find.text('3'), findsWidgets);
-    expect(Store.I.getInt(NaamCounter.kKey), 3);
+  testWidgets(
+    'full page: count, reset to 0, persists; light/dark follow theme_mode',
+    (t) async {
+      await boot(t);
+      await t.tap(find.byKey(const ValueKey('mast-counter')));
+      await settle(t);
+      expect(find.byKey(const ValueKey('counter-page')), findsOneWidget);
+      expect(find.byKey(const ValueKey('counter-sheet')), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        await t.tap(find.byKey(const ValueKey('counter-add')));
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      await settle(t);
+      expect(find.text('3'), findsWidgets);
+      expect(Store.I.getInt(NaamCounter.kKey), 3);
 
-    await t.tap(find.byKey(const ValueKey('counter-reset')));
-    await settle(t);
-    expect(Store.I.getInt(NaamCounter.kKey), 0);
-    expect(find.text('0'), findsWidgets);
+      await t.tap(find.byKey(const ValueKey('counter-reset')));
+      await settle(t);
+      expect(Store.I.getInt(NaamCounter.kKey), 0);
+      expect(find.text('0'), findsWidgets);
 
-    ContentManifest.I.debugSet(const ParsedContent(hasCounter: true, counterTheme: 'dark'));
-    await settle(t);
-    final page = t.widget<Scaffold>(find.byKey(const ValueKey('counter-page')));
-    expect(page.backgroundColor, const Color(0xFF0B0B0D));
+      ContentManifest.I.debugSet(
+        const ParsedContent(hasCounter: true, counterTheme: 'dark'),
+      );
+      await settle(t);
+      final page = t.widget<Scaffold>(
+        find.byKey(const ValueKey('counter-page')),
+      );
+      expect(page.backgroundColor, const Color(0xFF0B0B0D));
 
-    ContentManifest.I.debugSet(const ParsedContent(hasCounter: true, counterTheme: 'light'));
-    await settle(t);
-    final light = t.widget<Scaffold>(find.byKey(const ValueKey('counter-page')));
-    expect(light.backgroundColor, const Color(0xFFFFF6EC));
-    expect(t.takeException(), isNull);
-  });
+      ContentManifest.I.debugSet(
+        const ParsedContent(hasCounter: true, counterTheme: 'light'),
+      );
+      await settle(t);
+      final light = t.widget<Scaffold>(
+        find.byKey(const ValueKey('counter-page')),
+      );
+      expect(light.backgroundColor, const Color(0xFFFFF6EC));
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('no overflow in the top bar on 320 dp, on every tab', (t) async {
     await boot(t, width: 320);
@@ -68,7 +81,75 @@ void main() {
       AppNav.I.go(h);
       await settle(t);
       expect(t.takeException(), isNull, reason: h);
-      expect(find.byKey(const ValueKey('mast-counter')), findsOneWidget, reason: h);
+      expect(
+        find.byKey(const ValueKey('mast-counter')),
+        findsOneWidget,
+        reason: h,
+      );
     }
   });
+
+  testWidgets(
+    'hero is a circle ~40% of the panel; logos are squares ~30% with even vertical gaps',
+    (t) async {
+      await boot(t);
+      await t.tap(find.byKey(const ValueKey('mast-counter')));
+      await settle(t);
+      final frame = t.getRect(find.byKey(const ValueKey('counter-frame')));
+      final hero = t.getRect(find.byKey(const ValueKey('counter-hero')));
+      final l0 = t.getRect(find.byKey(const ValueKey('counter-logo-0')));
+      final l3 = t.getRect(find.byKey(const ValueKey('counter-logo-3')));
+      expect(
+        hero.width,
+        closeTo(hero.height, 0.5),
+        reason: 'hero must be a perfect circle (square box)',
+      );
+      expect(
+        hero.width / frame.width,
+        closeTo(0.40, 0.04),
+        reason: 'hero ~40% of panel width',
+      );
+      expect(l0.width, closeTo(l0.height, 0.5), reason: 'logos are square');
+      expect(
+        l0.width / frame.width,
+        closeTo(0.30, 0.04),
+        reason: 'each logo ~30% of panel width',
+      );
+      expect(
+        l0.width,
+        closeTo(
+          t.getRect(find.byKey(const ValueKey('counter-logo-1'))).width,
+          0.5,
+        ),
+      );
+      expect(
+        l0.width,
+        closeTo(
+          t.getRect(find.byKey(const ValueKey('counter-logo-5'))).width,
+          0.5,
+        ),
+      );
+      // Leftover height is split evenly: above the hero, between hero and row 1, below row 2.
+      final topGap = hero.top - frame.top;
+      final midGap = l0.top - hero.bottom;
+      final botGap = frame.bottom - l3.bottom;
+      expect(
+        topGap,
+        closeTo(midGap, 2.0),
+        reason: 'no big empty band above row 1',
+      );
+      expect(
+        midGap,
+        closeTo(botGap, 2.0),
+        reason: 'no big empty band below row 2',
+      );
+      // Divider sits just between the two rows.
+      expect(
+        l3.top - l0.bottom,
+        lessThan(l0.height * 0.5),
+        reason: 'divider gap is tight',
+      );
+      expect(l3.top - l0.bottom, greaterThan(4));
+    },
+  );
 }

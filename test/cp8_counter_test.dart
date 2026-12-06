@@ -90,7 +90,7 @@ void main() {
   });
 
   testWidgets(
-    'hero is a circle ~38% of the panel; logos ~32% and the panel hugs its content',
+    'hero is a circle ~38% of the panel; logos ~29% with gaps so press-scale cannot overlap',
     (t) async {
       await boot(t);
       await t.tap(find.byKey(const ValueKey('mast-counter')));
@@ -105,14 +105,20 @@ void main() {
       expect(hero.width, closeTo(hero.height, 0.5), reason: 'hero must be a perfect circle (square box)');
       expect(hero.width / frame.width, closeTo(0.38, 0.03), reason: 'hero ~38% of panel width');
       expect(l0.width, closeTo(l0.height, 0.5), reason: 'logos are square');
-      expect(l0.width / frame.width, inInclusiveRange(0.30, 0.34), reason: 'each logo ~31–33% of panel width');
+      expect(l0.width / frame.width, inInclusiveRange(0.27, 0.31), reason: 'each logo ~29% of panel width');
       expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-1'))).width, 0.5));
       expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-5'))).width, 0.5));
-      expect(frame.height / frame.width, closeTo(1.2, 0.03), reason: 'panel is ~1.2× width');
-      expect(l0.top - hero.bottom, lessThan(l0.height * 0.45), reason: 'row 1 sits tight under the hero');
-      expect(l3.top - l0.bottom, lessThan(l0.height * 0.45), reason: 'divider gap is tight');
-      expect(hero.top - frame.top, inInclusiveRange(12, 40), reason: 'breathing room above the hero');
-      expect(frame.bottom - l3.bottom, inInclusiveRange(12, 40), reason: 'breathing room below row 2');
+      final l1 = t.getRect(find.byKey(const ValueKey('counter-logo-1')));
+      final gap = l1.left - l0.right;
+      expect(gap, inInclusiveRange(10, 14), reason: '10–14 dp between logos in a row');
+      expect(gap, greaterThan(l0.width * 0.08), reason: '1.08× press-scale cannot overlap neighbours');
+      expect(frame.height / frame.width, closeTo(1.2 + 40 / frame.width, 0.03), reason: 'panel is ~1.2× width plus 40 dp');
+      expect(l0.top - hero.bottom, inInclusiveRange(16, 32), reason: 'a bit more space under the hero');
+      expect(l3.top - l0.bottom, inInclusiveRange(16, 32), reason: 'a bit more space around the divider');
+      expect(l0.top - hero.bottom, greaterThan(hero.height * 0.04 + l0.height * 0.04));
+      expect(l3.top - l0.bottom, greaterThan(l0.height * 0.08));
+      expect(hero.top - frame.top, inInclusiveRange(28, 60), reason: '~20 dp extra breathing room above the hero');
+      expect(frame.bottom - l3.bottom, inInclusiveRange(28, 60), reason: '~20 dp extra breathing room below row 2');
       expect(count.width / screen.width, closeTo(0.40, 0.04), reason: 'count box ~40% of screen width');
       expect(add.width / screen.width, closeTo(0.42, 0.04), reason: 'Counter button ~42% of screen width');
       expect(screen.height - add.bottom, inInclusiveRange(36, 56), reason: 'button ~40–50dp above the safe area');
@@ -127,4 +133,39 @@ void main() {
       expect(find.byKey(const ValueKey('counter-back')), findsOneWidget);
     },
   );
+
+  testWidgets('hero and logos scale up while pressed and return on release, without changing layout', (t) async {
+    await boot(t);
+    await t.tap(find.byKey(const ValueKey('mast-counter')));
+    await settle(t);
+    AnimatedScale scaleOf(Key key) => t.widget<AnimatedScale>(
+      find.descendant(of: find.byKey(key), matching: find.byType(AnimatedScale)),
+    );
+    Future<void> check(Key key) async {
+      final before = t.getRect(find.byKey(key));
+      expect(scaleOf(key).scale, 1.0);
+      final g = await t.press(find.byKey(key));
+      await t.pump();
+      expect(scaleOf(key).scale, 1.08);
+      expect(scaleOf(key).duration, const Duration(milliseconds: 120));
+      expect(scaleOf(key).curve, Curves.easeOut);
+      expect(t.getRect(find.byKey(key)), before, reason: 'scale is a transform; layout stays put');
+      await g.up();
+      await t.pump();
+      expect(scaleOf(key).scale, 1.0);
+      await t.pump(const Duration(milliseconds: 120));
+      expect(t.getRect(find.byKey(key)), before);
+    }
+    await check(const ValueKey('counter-hero'));
+    await check(const ValueKey('counter-logo-0'));
+    await check(const ValueKey('counter-logo-5'));
+    // Existing behaviour: only the Counter button counts; images do not.
+    final n = NaamCounter.I.count;
+    await t.tap(find.byKey(const ValueKey('counter-logo-1')));
+    await settle(t);
+    expect(NaamCounter.I.count, n);
+    await t.tap(find.byKey(const ValueKey('counter-add')));
+    await settle(t);
+    expect(NaamCounter.I.count, n + 1);
+  });
 }

@@ -180,10 +180,10 @@ class CounterPage extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: LayoutBuilder(builder: (context, inner) {
                           final w = inner.maxWidth;
-                          final h = w * 1.2;
+                          final h = w * 1.2 + 40;
                           final frame = _Frame(dark: dark);
                           if (h <= inner.maxHeight) return Center(child: frame);
-                          // Short surfaces: scale the 1.2× panel as a unit so the button stays on-screen.
+                          // Short surfaces: scale the panel as a unit so the button stays on-screen.
                           return FittedBox(fit: BoxFit.contain, child: SizedBox(width: w, height: h, child: frame));
                         }),
                       ),
@@ -397,19 +397,21 @@ class _Frame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Fixed 1.2× width; leftover height is split above the hero and below row 2.
+    // ~1.2× width plus 20 dp inner padding above the hero and below row 2.
     return LayoutBuilder(builder: (context, c) {
       final w = c.maxWidth;
       const padH = 8.0;
-      const padTop = 10.0;
-      const padBot = 10.0;
-      const gapHero = 12.0;
-      const divPadV = 5.0;
+      const padTop = 30.0;
+      const padBot = 30.0;
+      const gapHero = 20.0;
+      const divPadV = 10.0;
       const divLine = 1.0;
-      final panelH = w * 1.2;
+      const logoGap = 12.0;
+      final panelH = w * 1.2 + 40;
       final innerW = math.max(0.0, w - padH * 2);
       var hero = w * 0.38;
-      var logo = math.min(w * 0.325, math.max(0.0, (innerW - 6) / 3));
+      // ~29% of panel width, with 12 dp gutters so a 1.08× press-scale cannot overlap.
+      var logo = math.min(w * 0.29, math.max(0.0, (innerW - logoGap * 2) / 3));
       hero = math.min(hero, innerW);
       final innerRing = const Color(0xFFC8C8CC);
       final outerRing = dark ? const Color(0xFFE8E8EA) : GColors.gold;
@@ -441,11 +443,11 @@ class _Frame extends StatelessWidget {
                       child: SizedBox.square(
                         key: const ValueKey('counter-hero'),
                         dimension: hero,
-                        child: _HeroDisc(size: hero),
+                        child: _PressScale(child: _HeroDisc(size: hero)),
                       ),
                     ),
                     const SizedBox(height: gapHero),
-                    SizedBox(height: logo, child: _DeityRow(start: 0, size: logo)),
+                    SizedBox(height: logo, child: _DeityRow(start: 0, size: logo, gap: logoGap)),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: innerW * 0.08, vertical: divPadV),
                       child: DecoratedBox(
@@ -453,7 +455,7 @@ class _Frame extends StatelessWidget {
                         child: const SizedBox(width: double.infinity, height: divLine),
                       ),
                     ),
-                    SizedBox(height: logo, child: _DeityRow(start: 3, size: logo)),
+                    SizedBox(height: logo, child: _DeityRow(start: 3, size: logo, gap: logoGap)),
                     const Spacer(),
                   ],
                 ),
@@ -597,9 +599,10 @@ class _HeroPhoto extends StatelessWidget {
 }
 
 class _DeityRow extends StatelessWidget {
-  const _DeityRow({required this.start, required this.size});
+  const _DeityRow({required this.start, required this.size, required this.gap});
   final int start;
   final double size;
+  final double gap;
   @override
   Widget build(BuildContext context) {
     final all = ContentManifest.I.counterDeities;
@@ -607,15 +610,58 @@ class _DeityRow extends StatelessWidget {
     for (var i = start; i < start + 3; i++) {
       row.add(i < all.length ? all[i] : kBundledCounterDeities[i.clamp(0, kBundledCounterDeities.length - 1)]);
     }
-    return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-      for (var i = 0; i < row.length; i++)
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (var i = 0; i < row.length; i++) ...[
+        if (i > 0) SizedBox(width: gap),
         SizedBox(
           key: ValueKey('counter-logo-${start + i}'),
           width: size,
           height: size,
-          child: _CfgImg(url: row[i].url, asset: row[i].asset, fit: BoxFit.contain),
+          child: _PressScale(child: _CfgImg(url: row[i].url, asset: row[i].asset, fit: BoxFit.contain)),
         ),
+      ],
     ]);
+  }
+}
+
+/// Scales an image up slightly while the finger is down, without changing layout.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.child});
+  final Widget child;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  var _down = false;
+
+  void _set(bool down) {
+    if (_down == down) return;
+    setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Listener fires on pointer down immediately (GestureDetector onTapDown waits ~100ms).
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        child: AnimatedScale(
+          scale: _down ? 1.08 : 1.0,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: widget.child,
+        ),
+      ),
+    );
   }
 }
 

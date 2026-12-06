@@ -283,13 +283,16 @@ class SupportService extends ChangeNotifier {
     return errorText(r.status, r.json);
   }
 
-  /// Play account deletion: asks the server to delete this install's data (presence, support
-  /// tickets, uid). The endpoint shape isn't final, so 404 / 405 / network errors only log and
-  /// return their status; the caller goes on with the Firebase delete either way.
-  /// CONTRACT §22: POST /account/delete {install_id, id_token}. On 200 the server has removed
-  /// the D1 data AND the Firebase Auth user. [dataDeleted]: 502/503 said the data is gone (retry safe).
-  Future<({int? status, String? code, bool dataDeleted})> deleteAccountData(String? idToken) async {
-    final r = await _call('POST', '/account/delete', {'install_id': iid, if (idToken != null && idToken.isNotEmpty) 'id_token': idToken});
+  /// CONTRACT §22.4: POST /account/delete {install_id, id_token, app_instance_id}.
+  /// On 200 the server has removed the D1 data AND the Firebase Auth user.
+  /// [dataDeleted]: 502/503 said the data is gone (retry safe). 404 / plain 503
+  /// (backend not live yet) must not change local data — the caller shows "अभी उपलब्ध नहीं है।"
+  Future<({int? status, String? code, bool dataDeleted})> deleteAccountData(String? idToken, {String? appInstanceId}) async {
+    final r = await _call('POST', '/account/delete', {
+      'install_id': iid,
+      if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
+      if (appInstanceId != null && appInstanceId.isNotEmpty) 'app_instance_id': appInstanceId,
+    });
     final j = r.json;
     return (
       status: r.status,
@@ -298,23 +301,29 @@ class SupportService extends ChangeNotifier {
     );
   }
 
-  /// Hindi message for a failed §22 account delete.
+  /// Hindi message for a failed §22.4 account delete.
   static String deleteErrorText(int? status, String? code, {bool dataDeleted = false}) {
+    // Backend not deployed yet: 404 or 503 without data_deleted — change nothing locally.
+    if ((status == 404 || status == 503) && !dataDeleted) {
+      return 'अभी उपलब्ध नहीं है।';
+    }
     switch (code) {
+      case 'recent_login_required':
+        return 'खाता हटाने के लिए Google से दोबारा पुष्टि ज़रूरी है। कृपया फिर कोशिश करें।';
       case 'invalid_token':
-        return 'Google पहचान की पुष्टि नहीं हो सकी। कृपया दोबारा लॉगिन करके फिर कोशिश करें।';
+        return 'पहचान की पुष्टि नहीं हुई। कृपया फिर से लॉगिन करें।';
       case 'bad_app_key':
         return 'ऐप की पहचान स्वीकार नहीं हुई। कृपया ऐप अपडेट करें।';
       case 'bad_install_id':
         return 'इस डिवाइस की पहचान सही नहीं है। कृपया ऐप दोबारा खोलकर कोशिश करें।';
       case 'missing_id_token':
-        return 'लॉगिन की जानकारी नहीं मिली। कृपया दोबारा लॉगिन करके कोशिश करें।';
+        return 'लॉगिन की जानकारी नहीं मिली। कृपया फिर से लॉगिन करें।';
       case 'rate_limited':
-        return 'बहुत बार कोशिश हुई। कृपया थोड़ी देर बाद फिर कोशिश करें।';
+        return 'थोड़ी देर बाद कोशिश करें।';
     }
-    if (status == 401) return 'Google पहचान की पुष्टि नहीं हो सकी। कृपया दोबारा लॉगिन करके फिर कोशिश करें।';
-    if (status == 429) return 'बहुत बार कोशिश हुई। कृपया थोड़ी देर बाद फिर कोशिश करें।';
-    if (dataDeleted) return 'आपका डेटा हटा दिया गया है, पर खाता पूरी तरह हटाना बाकी है। कृपया फिर से कोशिश करें।';
+    if (status == 401) return 'पहचान की पुष्टि नहीं हुई। कृपया फिर से लॉगिन करें।';
+    if (status == 429) return 'थोड़ी देर बाद कोशिश करें।';
+    if (dataDeleted) return 'सर्वर पर डेटा हट चुका है। कृपया फिर से कोशिश करें।';
     if (status == null) return 'इंटरनेट नहीं है। कृपया कनेक्शन जाँचकर फिर कोशिश करें।';
     return 'खाता अभी हटाया नहीं जा सका। कृपया थोड़ी देर बाद फिर कोशिश करें।';
   }

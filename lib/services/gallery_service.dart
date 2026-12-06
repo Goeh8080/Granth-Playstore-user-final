@@ -251,6 +251,21 @@ class GalleryService extends ChangeNotifier {
     await _persist();
   }
 
+  /// Drops every gallery item and folder (files + index). Used after a successful account delete.
+  Future<void> clearAll() async {
+    _items = [];
+    _folders = [];
+    _hiddenItems.clear();
+    _rawItems.clear();
+    _hiddenFolders.clear();
+    _rawFolders.clear();
+    await _persist();
+    try {
+      await Store.I.wipePath(Store.I.galleryDir);
+    } catch (_) {}
+    notifyListeners();
+  }
+
   @visibleForTesting
   void debugReset() {
     _items = null;

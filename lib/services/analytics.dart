@@ -106,11 +106,38 @@ class Analytics with WidgetsBindingObserver {
   }
 
   /// Sets user property `device_key` (first 24 hex of sha256("granth-dev|"+ANDROID_ID)).
+  /// Pass null to clear it (account deletion).
   static void applyDeviceKey(String? key) {
-    if (key == null || key.isEmpty) return;
+    if (key == null || key.isEmpty) {
+      try {
+        userPropertyForward?.call('device_key', null);
+      } catch (_) {}
+      return;
+    }
     try {
       userPropertyForward?.call('device_key', key);
     } catch (_) {}
+  }
+
+  /// Firebase `resetAnalyticsData` (new app-instance id). Tests may replace this.
+  static void Function()? resetForward;
+
+  /// `FirebaseAnalytics.instance.appInstanceId`. Opaque; never log the value.
+  static Future<String?> Function()? appInstanceIdLoader;
+
+  /// After a successful account delete: clear uid / gid / device_key, then reset analytics data.
+  static void clearIdentityForDelete() {
+    applyUser(null);
+    applyDeviceKey(null);
+    try {
+      resetForward?.call();
+    } catch (_) {}
+  }
+
+  /// Drops the stored install id so the next [iid] read mints a new one (cleaner after a delete).
+  Future<void> rotateInstallId() async {
+    _iid = null;
+    await Store.I.remove(kIid);
   }
 
   /// Firebase Analytics only (primary source): mirrors every /events counter as an event.

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:granthprabandhan/main.dart';
 import 'package:granthprabandhan/services/admin_media.dart';
@@ -16,6 +17,22 @@ import 'package:granthprabandhan/state/ui_prefs.dart';
 import '../test/helpers.dart';
 import '../test/links_grid_test.dart' show settle;
 import '../test/pdf_render_test.dart' show loadFonts;
+
+
+Future<void> loadIconFonts() async {
+  const candidates = [
+    '/home/box/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    '/home/box/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.ttf',
+  ];
+  for (final path in candidates) {
+    final f = File(path);
+    if (!f.existsSync()) continue;
+    final l = FontLoader('MaterialIcons');
+    l.addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+    await l.load();
+    return;
+  }
+}
 
 const _out = '/workspace/refs/dec6';
 
@@ -44,7 +61,7 @@ void main() {
   setUp(setUpApp);
 
   testWidgets('Dec 6 previews: Counter, Topic tab, Vishay Suchi', (t) async {
-    await t.runAsync(loadFonts);
+    await t.runAsync(() async { await loadFonts(); await loadIconFonts(); });
     final key = GlobalKey();
     await t.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => t.binding.setSurfaceSize(null));

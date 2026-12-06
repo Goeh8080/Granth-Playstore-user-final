@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/app_update.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/firebase_bridge.dart';
@@ -281,7 +282,8 @@ class AccountStats extends StatelessWidget {
   }
 }
 
-/// "खाता हटाएँ": confirm, then [FirebaseBridge.deleteAccount] (login gate shows after).
+/// "खाता हटाएँ": destructive confirm, then [FirebaseBridge.deleteAccount].
+/// On success a short confirmation is shown; OK lands on the login screen.
 Future<void> confirmDeleteAccount(BuildContext context) async {
   final ok = await showAppDialog<bool>(
     context: context,
@@ -289,22 +291,50 @@ Future<void> confirmDeleteAccount(BuildContext context) async {
       key: const ValueKey('account-delete-dialog'),
       title: Text('खाता हटाएँ?', style: GText.sans(size: 18, weight: FontWeight.w700, color: GColors.maroon)),
       content: Text(
-        'आपका Google खाता इस ऐप से हटा दिया जाएगा, आपके सहायता टिकट और ऐप से जुड़ा डेटा सर्वर से मिटा दिया जाएगा। यह वापस नहीं होगा।',
+        'आपका खाता और आपसे जुड़ा सारा डेटा (सहायता टिकट, फीडबैक व फोटो, AI प्रश्न, उपयोग के आँकड़े) अभी हमेशा के लिए मिटा दिया जाएगा।',
         style: GText.sans(size: 14.5, height: 1.5),
       ),
       actions: [
         TextButton(key: const ValueKey('account-delete-cancel'), onPressed: () => Navigator.pop(c, false), child: const Text('रद्द करें')),
         TextButton(
           key: const ValueKey('account-delete-confirm'),
+          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFFFFFF), backgroundColor: GColors.maroon),
           onPressed: () => Navigator.pop(c, true),
-          child: Text('हाँ, हटाएँ', style: GText.sans(size: 15, weight: FontWeight.w700, color: GColors.maroon)),
+          child: Text('हाँ, हटाएँ', style: GText.sans(size: 15, weight: FontWeight.w700, color: const Color(0xFFFFFFFF))),
         ),
       ],
     ),
   );
   if (ok != true) return;
   final e = await FirebaseBridge.I.deleteAccount();
-  Toast.show(e ?? 'खाता हटा दिया गया');
+  if (e != null) {
+    Toast.show(e);
+    return;
+  }
+  final ctx = context.mounted ? context : AppUpdate.I.navigatorKey?.currentContext;
+  if (ctx == null || !ctx.mounted) {
+    Toast.show('खाता हटा दिया गया — आपका डेटा सर्वर से मिटा दिया गया है।');
+    return;
+  }
+  await showAppDialog<void>(
+    context: ctx,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      key: const ValueKey('account-delete-done'),
+      title: Text('खाता हटा दिया गया', style: GText.sans(size: 18, weight: FontWeight.w700, color: GColors.maroon)),
+      content: Text(
+        'खाता हटा दिया गया — आपका डेटा सर्वर से मिटा दिया गया है।',
+        style: GText.sans(size: 14.5, height: 1.5),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('account-delete-done-ok'),
+          onPressed: () => Navigator.pop(c),
+          child: Text('ठीक है', style: GText.sans(size: 15, weight: FontWeight.w700, color: GColors.maroon)),
+        ),
+      ],
+    ),
+  );
 }
 
 class SupportPage extends StatefulWidget {

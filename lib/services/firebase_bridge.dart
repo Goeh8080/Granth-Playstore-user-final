@@ -15,7 +15,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../ai/v2_drafts.dart';
 import '../state/router.dart';
 import '../state/toast.dart';
 import 'analytics.dart';
@@ -24,6 +23,7 @@ import 'remote_config.dart';
 import 'presence.dart';
 import 'storage.dart';
 import 'support.dart';
+import 'local_data_wipe.dart';
 import '../util/log.dart';
 
 /// Optional Web OAuth client id (when google-services.json carries none).
@@ -120,6 +120,8 @@ class FirebaseBridge extends ChangeNotifier {
     Analytics.forward = (name, params) => unawaited(FirebaseAnalytics.instance.logEvent(name: name, parameters: params).catchError((_) {}));
     Analytics.userIdForward = (uid) => unawaited(FirebaseAnalytics.instance.setUserId(id: uid).catchError((_) {}));
     Analytics.userPropertyForward = (name, value) => unawaited(FirebaseAnalytics.instance.setUserProperty(name: name, value: value).catchError((_) {}));
+    Analytics.resetForward = () => unawaited(FirebaseAnalytics.instance.resetAnalyticsData().catchError((_) {}));
+    Analytics.appInstanceIdLoader = () => FirebaseAnalytics.instance.appInstanceId;
     Analytics.deviceKeyLoader = NativeBridge.hashedDeviceKey;
     unawaited(() async {
       try {
@@ -417,10 +419,21 @@ class FirebaseBridge extends ChangeNotifier {
   /// Test hook: the id token sent to /account/delete when [debugDeleteStep] is set.
   String? debugIdToken = 'tok';
 
-  /// Play account deletion ("खाता हटाएँ"): server data (POST /account/delete; a 404 while
-  /// the endpoint isn't live is fine), then the Firebase user (re-authenticating with Google
-  /// when Firebase wants a recent login), then Google disconnect (revokes the app), then the
-  /// local account / tickets are cleared and the login gate shows. Returns null or a Hindi error.
+  /// Tests: last Google sign-in time used to decide the 5-minute re-auth window.
+  @visibleForTesting
+  DateTime? debugLastSignInAt;
+
+  /// Tests: stand-in for `FirebaseAnalytics.instance.appInstanceId`.
+  @visibleForTesting
+  Future<String?> Function()? debugAppInstanceId;
+
+  static const recentLoginWindow = Duration(minutes: 5);
+
+  /// Play account deletion ("खाता हटाएँ"): confirm, fresh (or re-authed) token,
+  /// POST /account/delete with id_token + app_instance_id. On 200: sign out, clear
+  /// analytics identity, wipe local data, return to login. On 404 / plain 503
+  /// (backend not live) show "अभी उपलब्ध नहीं है।" and change nothing locally.
+  /// Returns null on success, or a Hindi error.
   Future<String?> deleteAccount() async {
     if (debugDeleteStep == null && !ready) return 'खाता अभी हटाया नहीं जा सकता (Firebase चालू नहीं)।';
     final deletingUid = uid;
@@ -433,33 +446,53 @@ class FirebaseBridge extends ChangeNotifier {
       return debugDeleteStep != null ? debugDeleteStep!(name) : real();
     }
 
-    try {
-      // §22: fresh token right before the call; on 200 the server already deleted the Auth user.
-      String? tok;
+    Future<void> reauth() => run('reauth', () async {
+      await _gReady();
+      final acc = await GoogleSignIn.instance.authenticate();
+      final t = acc.authentication.idToken;
+      if (t == null || t.isEmpty) throw StateError('no-id-token');
+      await FirebaseAuth.instance.currentUser?.reauthenticateWithCredential(GoogleAuthProvider.credential(idToken: t));
+    });
+
+    Future<String?> freshToken() async {
       try {
-        tok = debugDeleteStep != null ? debugIdToken : (ready ? await FirebaseAuth.instance.currentUser?.getIdToken(true) : null);
+        if (debugDeleteStep != null) return debugIdToken;
+        return ready ? await FirebaseAuth.instance.currentUser?.getIdToken(true) : null;
       } catch (e) {
         log('account delete: token: $e');
+        return null;
       }
+    }
+
+    Future<String?> appInstanceId() async {
+      try {
+        if (debugAppInstanceId != null) return await debugAppInstanceId!();
+        return await Analytics.appInstanceIdLoader?.call();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    bool needsReauthNow() {
+      final last = debugLastSignInAt ??
+          (debugDeleteStep != null ? null : FirebaseAuth.instance.currentUser?.metadata.lastSignInTime);
+      if (last == null) return false;
+      return DateTime.now().difference(last) > recentLoginWindow;
+    }
+
+    try {
+      if (needsReauthNow()) await reauth();
+      var tok = await freshToken();
+      final inst = await appInstanceId();
       debugDeleteCalls.add('server');
-      final r = await SupportService.I.deleteAccountData(tok);
-      if (r.status == 404) {
-        // Old server without §22: delete the Auth user from the app.
-        Future<void> fbDelete() => run('firebase', () async => FirebaseAuth.instance.currentUser?.delete());
-        try {
-          await fbDelete();
-        } on FirebaseAuthException catch (e) {
-          if (e.code != 'requires-recent-login') rethrow;
-          await run('reauth', () async {
-            await _gReady();
-            final acc = await GoogleSignIn.instance.authenticate();
-            final t = acc.authentication.idToken;
-            if (t == null || t.isEmpty) throw StateError('no-id-token');
-            await FirebaseAuth.instance.currentUser?.reauthenticateWithCredential(GoogleAuthProvider.credential(idToken: t));
-          });
-          await fbDelete();
-        }
-      } else if (r.status != 200) {
+      var r = await SupportService.I.deleteAccountData(tok, appInstanceId: inst);
+      if (r.status == 401 && r.code == 'recent_login_required') {
+        await reauth();
+        tok = await freshToken();
+        debugDeleteCalls.add('server');
+        r = await SupportService.I.deleteAccountData(tok, appInstanceId: inst);
+      }
+      if (r.status != 200) {
         log('account delete: server ${r.status} ${r.code} data_deleted=${r.dataDeleted}');
         return error = SupportService.deleteErrorText(r.status, r.code, dataDeleted: r.dataDeleted);
       }
@@ -474,12 +507,11 @@ class FirebaseBridge extends ChangeNotifier {
       try {
         if (debugDeleteStep == null) await FirebaseAuth.instance.signOut();
       } catch (_) {}
-      if (deletingUid != null) await AiV2DraftStore.I.clearOwner(deletingUid);
-      SupportService.I.clearLocal();
+      Analytics.clearIdentityForDelete();
+      await LocalDataWipe.afterAccountDelete(uid: deletingUid);
       busy = false;
       stage = null;
       await Store.I.remove(Store.kLoginSeen);
-      // the folders/list choice is a device preference: kept (asked only once ever)
       await _setAccount(null);
       return null;
     } on GoogleSignInException catch (e) {
@@ -488,7 +520,7 @@ class FirebaseBridge extends ChangeNotifier {
     } catch (e) {
       log('account delete failed: $e');
       recordError(e, StackTrace.current);
-      return error = 'खाता हटाया नहीं जा सका ($e)। कृपया फिर कोशिश करें।';
+      return error = 'खाता हटाया नहीं जा सका। कृपया फिर कोशिश करें।';
     } finally {
       busy = false;
       stage = null;

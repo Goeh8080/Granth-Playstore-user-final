@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../screens/account_screen.dart' show confirmDeleteAccount;
 import '../screens/support_chat.dart';
 import '../screens/home_shell.dart' show SyncStrip;
 import '../config.dart' show kAppVersion;
@@ -885,6 +886,14 @@ class _SettingsState extends State<_Settings> {
                     label: FirebaseBridge.I.signedIn ? 'मेरा अकाउंट' : 'Google से लॉगिन',
                     onTap: () => AppNav.I.openLink('#/account'),
                   ),
+                  if (FirebaseBridge.I.signedIn)
+                    Pill(
+                      key: const ValueKey('set-account-delete'),
+                      direct: true,
+                      icon: 'trash-2',
+                      label: 'खाता हटाएँ',
+                      onTap: () => confirmDeleteAccount(context),
+                    ),
                   if (RemoteConfig.I.supportEnabled)
                     const SupportPills(pillKey: ValueKey('set-support')),
                 ]),

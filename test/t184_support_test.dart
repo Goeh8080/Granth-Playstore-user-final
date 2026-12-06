@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -104,6 +103,8 @@ void main() {
     fb.debugDeleteCalls.clear();
     fb.debugAuthenticate = null;
     fb.debugSignOutStep = null;
+    fb.debugLastSignInAt = null;
+    fb.debugAppInstanceId = null;
     LoginGate.enabled = false;
     await fb.debugSetAccount(null);
   });
@@ -248,14 +249,12 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('खाता हटाएँ: confirm → server (404 ok) → Firebase delete (reauth on recent-login) → disconnect → login gate', (t) async {
+  testWidgets('खाता हटाएँ: confirm dialog; 404 keeps the account and shows अभी उपलब्ध नहीं', (t) async {
     final fb = FirebaseBridge.I;
     await fb.debugSetAccount(const AccountInfo(email: 'a@gmail.com', name: 'A'));
     await Store.I.setString(Store.kLoginSeen, '1');
-    var fbTries = 0;
-    fb.debugDeleteStep = (s) async {
-      if (s == 'firebase' && fbTries++ == 0) throw FirebaseAuthException(code: 'requires-recent-login');
-    };
+    fb.debugDeleteStep = (_) async {};
+    deleteResp = (404, {'error': 'not_found'});
     final key = await boot(t);
     AppNav.I.openLink('#/account');
     await net(t);
@@ -268,19 +267,21 @@ void main() {
     await snap(t, key, 't184_account_delete.png');
     await t.tap(del);
     await settle(t);
+    expect(find.textContaining('हमेशा के लिए मिटा दिया जाएगा'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('account-delete-cancel')));
     await settle(t);
     expect(fb.debugDeleteCalls, isEmpty);
+    expect(fb.signedIn, isTrue);
     await t.tap(del);
     await settle(t);
     await t.tap(find.byKey(const ValueKey('account-delete-confirm')));
     await net(t);
-    expect(fb.debugDeleteCalls, ['server', 'firebase', 'reauth', 'firebase', 'disconnect']);
+    expect(fb.debugDeleteCalls, ['server']);
     expect(server.calls, contains('POST /account/delete'));
     expect(server.bodies[server.calls.indexOf('POST /account/delete')], {'install_id': iid, 'id_token': 'tok'});
-    expect(fb.signedIn, isFalse);
-    expect(Store.I.getString(FirebaseBridge.kAccount), isNull);
-    expect(LoginGate.seen, isFalse);
+    expect(fb.signedIn, isTrue);
+    expect(Store.I.getString(Store.kLoginSeen), '1');
+    expect(find.byKey(const ValueKey('account-delete-done')), findsNothing);
     await t.pump(const Duration(seconds: 3)); // toast
   });
 
@@ -305,32 +306,37 @@ void main() {
     fb.debugDeleteStep = (_) async {};
     deleteResp = (200, {'ok': true});
     addTearDown(() => deleteResp = (404, {'error': 'not_found'}));
+    fb.debugAppInstanceId = () async => 'ga4-inst';
     expect(await fb.deleteAccount(), isNull);
     expect(fb.debugDeleteCalls, ['server', 'disconnect']);
-    expect(server.bodies[server.calls.indexOf('POST /account/delete')], {'install_id': iid, 'id_token': 'tok'});
+    expect(server.bodies[server.calls.indexOf('POST /account/delete')], {'install_id': iid, 'id_token': 'tok', 'app_instance_id': 'ga4-inst'});
     expect(fb.signedIn, isFalse);
     expect(LoginGate.seen, isFalse);
   });
 
-  test('§22 errors: Hindi message, account kept (401/422/429/503 data_deleted)', () async {
+  test('§22 errors: Hindi message, account kept (401/422/429/503 data_deleted / 404)', () async {
     final fb = FirebaseBridge.I;
     fb.debugDeleteStep = (_) async {};
     addTearDown(() => deleteResp = (404, {'error': 'not_found'}));
-    for (final (st, code, want) in [
-      (401, 'invalid_token', 'Google पहचान'),
-      (401, 'bad_app_key', 'ऐप की पहचान'),
-      (422, 'bad_install_id', 'डिवाइस की पहचान'),
-      (422, 'missing_id_token', 'लॉगिन की जानकारी'),
-      (429, 'rate_limited', 'बहुत बार'),
-      (503, 'upstream', 'डेटा हटा दिया गया'),
+    for (final (st, code, deleted, want) in [
+      (401, 'invalid_token', false, 'फिर से लॉगिन करें'),
+      (401, 'bad_app_key', false, 'ऐप की पहचान'),
+      (422, 'bad_install_id', false, 'डिवाइस की पहचान'),
+      (422, 'missing_id_token', false, 'लॉगिन की जानकारी'),
+      (429, 'rate_limited', false, 'थोड़ी देर बाद कोशिश करें'),
+      (503, 'upstream', true, 'कृपया फिर से कोशिश करें'),
+      (404, 'not_found', false, 'अभी उपलब्ध नहीं है'),
+      (503, 'unavailable', false, 'अभी उपलब्ध नहीं है'),
     ]) {
       await fb.debugSetAccount(const AccountInfo(email: 'a@gmail.com', name: 'A'));
+      await Store.I.setString(Store.kLoginSeen, '1');
       fb.debugDeleteCalls.clear();
-      deleteResp = (st, {'error': code, if (st == 503) 'data_deleted': true});
+      deleteResp = (st, {'error': code, if (deleted) 'data_deleted': true});
       final err = await fb.deleteAccount();
-      expect(err, contains(want), reason: '$st $code');
-      expect(fb.debugDeleteCalls, ['server'], reason: 'no Firebase delete / disconnect on error');
+      expect(err, contains(want), reason: '$st $code deleted=$deleted');
+      expect(fb.debugDeleteCalls, ['server'], reason: 'no disconnect on error');
       expect(fb.signedIn, isTrue);
+      expect(Store.I.getString(Store.kLoginSeen), '1');
     }
   });
 }

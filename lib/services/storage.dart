@@ -184,6 +184,31 @@ class Store {
     await _prefs?.remove(k);
   }
 
+  /// Drops every preference except [keep] (used after a successful account delete).
+  Future<void> clearAllKeys({Set<String> keep = const {kSchema}}) async {
+    for (final k in keys.toList()) {
+      if (!keep.contains(k)) await remove(k);
+    }
+  }
+
+  /// Deletes [path] (a file or a folder) and, for folders, recreates an empty one.
+  Future<void> wipePath(String path, {bool recreate = true}) async {
+    try {
+      final d = Directory(path);
+      if (await d.exists()) await d.delete(recursive: true);
+    } catch (_) {
+      try {
+        final f = File(path);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
+    if (recreate) {
+      try {
+        await Directory(path).create(recursive: true);
+      } catch (_) {}
+    }
+  }
+
   int? getInt(String k) {
     Object? v;
     try {

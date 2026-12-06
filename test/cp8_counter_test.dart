@@ -61,7 +61,7 @@ void main() {
       final page = t.widget<Scaffold>(
         find.byKey(const ValueKey('counter-page')),
       );
-      expect(page.backgroundColor, const Color(0xFF0B0B0D));
+      expect(page.backgroundColor, const Color(0xFF0D1015));
 
       ContentManifest.I.debugSet(
         const ParsedContent(hasCounter: true, counterTheme: 'light'),
@@ -90,7 +90,7 @@ void main() {
   });
 
   testWidgets(
-    'hero is a circle ~40% of the panel; logos are squares ~30% with even vertical gaps',
+    'hero is a circle ~38% of the panel; logos ~32% and the panel hugs its content',
     (t) async {
       await boot(t);
       await t.tap(find.byKey(const ValueKey('mast-counter')));
@@ -99,57 +99,28 @@ void main() {
       final hero = t.getRect(find.byKey(const ValueKey('counter-hero')));
       final l0 = t.getRect(find.byKey(const ValueKey('counter-logo-0')));
       final l3 = t.getRect(find.byKey(const ValueKey('counter-logo-3')));
-      expect(
-        hero.width,
-        closeTo(hero.height, 0.5),
-        reason: 'hero must be a perfect circle (square box)',
-      );
-      expect(
-        hero.width / frame.width,
-        closeTo(0.40, 0.04),
-        reason: 'hero ~40% of panel width',
-      );
+      final count = t.getRect(find.byKey(const ValueKey('counter-count')));
+      final add = t.getRect(find.byKey(const ValueKey('counter-add')));
+      final screen = t.getSize(find.byKey(const ValueKey('counter-page')));
+      expect(hero.width, closeTo(hero.height, 0.5), reason: 'hero must be a perfect circle (square box)');
+      expect(hero.width / frame.width, closeTo(0.38, 0.03), reason: 'hero ~38% of panel width');
       expect(l0.width, closeTo(l0.height, 0.5), reason: 'logos are square');
-      expect(
-        l0.width / frame.width,
-        closeTo(0.30, 0.04),
-        reason: 'each logo ~30% of panel width',
-      );
-      expect(
-        l0.width,
-        closeTo(
-          t.getRect(find.byKey(const ValueKey('counter-logo-1'))).width,
-          0.5,
-        ),
-      );
-      expect(
-        l0.width,
-        closeTo(
-          t.getRect(find.byKey(const ValueKey('counter-logo-5'))).width,
-          0.5,
-        ),
-      );
-      // Leftover height is split evenly: above the hero, between hero and row 1, below row 2.
-      final topGap = hero.top - frame.top;
-      final midGap = l0.top - hero.bottom;
-      final botGap = frame.bottom - l3.bottom;
-      expect(
-        topGap,
-        closeTo(midGap, 2.0),
-        reason: 'no big empty band above row 1',
-      );
-      expect(
-        midGap,
-        closeTo(botGap, 2.0),
-        reason: 'no big empty band below row 2',
-      );
-      // Divider sits just between the two rows.
-      expect(
-        l3.top - l0.bottom,
-        lessThan(l0.height * 0.5),
-        reason: 'divider gap is tight',
-      );
-      expect(l3.top - l0.bottom, greaterThan(4));
+      expect(l0.width / frame.width, inInclusiveRange(0.30, 0.34), reason: 'each logo ~31–33% of panel width');
+      expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-1'))).width, 0.5));
+      expect(l0.width, closeTo(t.getRect(find.byKey(const ValueKey('counter-logo-5'))).width, 0.5));
+      expect(frame.height / frame.width, closeTo(1.2, 0.15), reason: 'panel is nearly square (~1.2× width)');
+      expect(l0.top - hero.bottom, lessThan(l0.height * 0.45), reason: 'row 1 sits tight under the hero');
+      expect(l3.top - l0.bottom, lessThan(l0.height * 0.45), reason: 'divider gap is tight');
+      expect(frame.bottom - l3.bottom, lessThan(28), reason: 'panel ends just after row 2');
+      expect(count.width / screen.width, closeTo(0.40, 0.04), reason: 'count box ~40% of screen width');
+      expect(add.width / screen.width, closeTo(0.42, 0.04), reason: 'Counter button ~42% of screen width');
+      GIcon iconOf() => t.widget<GIcon>(find.descendant(of: find.byKey(const ValueKey('counter-sound')), matching: find.byType(GIcon)));
+      expect(iconOf().name, 'volume-2');
+      await t.tap(find.byKey(const ValueKey('counter-sound')));
+      await settle(t);
+      expect(iconOf().name, 'volume-x');
+      expect(find.byKey(const ValueKey('counter-reset')), findsOneWidget);
+      expect(find.byKey(const ValueKey('counter-back')), findsOneWidget);
     },
   );
 }

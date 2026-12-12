@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
 
-const kOrigin = 'https://granth.wnmsolutions.com';
+const kOrigin = 'https://granth-prabandhan.wnmsolutions.com';
 /// Share links (Nov 2026: own domain). Old granth.grok.me links still open (router + manifest).
 const kShareBase = 'https://granthprabandhan.pages.dev/open';
 

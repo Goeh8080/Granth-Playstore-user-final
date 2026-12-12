@@ -78,6 +78,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restorePlace();
+      if (mounted) unawaited(precacheCounterImages(context));
     });
   }
 

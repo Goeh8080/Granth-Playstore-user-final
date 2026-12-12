@@ -147,6 +147,35 @@ class _CounterLogoPainter extends CustomPainter {
   bool shouldRepaint(covariant _CounterLogoPainter old) => old.color != color;
 }
 
+/// Decodes every bundled Counter picture into Flutter's image cache once, right after the
+/// first frame, so opening the Counter shows all images instantly instead of decoding them
+/// on the spot. Admin-provided Counter images (if any) are warmed too. Errors are ignored.
+bool _counterPrecacheStarted = false;
+Future<void> precacheCounterImages(BuildContext context) async {
+  if (_counterPrecacheStarted) return;
+  _counterPrecacheStarted = true;
+  Future<void> warm(ImageProvider p) async {
+    try {
+      await precacheImage(p, context, onError: (_, _) {});
+    } catch (_) {}
+  }
+
+  for (final a in [kBundledCounterHero, kBundledCounterCorner, for (final d in kBundledCounterDeities) d.asset]) {
+    if (!context.mounted) return;
+    await warm(AssetImage(a));
+  }
+  if (_CfgImg._inTest || !context.mounted) return;
+  final urls = <String>{
+    if ((ContentManifest.I.counterHeroUrl ?? '').isNotEmpty) ContentManifest.I.counterHeroUrl!,
+    for (final d in ContentManifest.I.counterDeities)
+      if ((d.url ?? '').isNotEmpty) d.url!,
+  };
+  for (final u in urls) {
+    if (!context.mounted) return;
+    await warm(NetworkImage(u));
+  }
+}
+
 Future<void> openCounter(BuildContext context) => Navigator.of(
   context,
 ).push(granthRoute<void>(builder: (_) => const CounterPage()));
@@ -517,6 +546,7 @@ class _Corners extends StatelessWidget {
         color: tint,
         colorBlendMode: BlendMode.srcATop,
         filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
       );
       if (fx || fy) {
         im = Transform(
@@ -680,12 +710,24 @@ class _CfgImg extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(builder: (context, c) {
-        final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 3;
-        final logical = math.max(c.maxWidth.isFinite ? c.maxWidth : 0, c.maxHeight.isFinite ? c.maxHeight : 0);
-        final side = logical > 0 ? (logical * dpr).ceil().clamp(64, 1600) : null;
-        Widget fallback() => Image.asset(asset, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, cacheWidth: side, cacheHeight: side);
+        // No cacheWidth/cacheHeight here: startup precache (precacheCounterImages) decodes the
+        // bundled files at native size, and a resized decode would be a different cache entry,
+        // so the Counter would decode again on open.
+        Widget fallback() => Image.asset(asset, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true);
         if (_inTest || url == null || url!.isEmpty) return fallback();
-        return Image.network(url!, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, cacheWidth: side, cacheHeight: side, errorBuilder: (_, _, _) => fallback());
+        // Admin image: keep the bundled picture visible underneath until the network image
+        // has its first frame, so the slot is never blank.
+        return Stack(fit: StackFit.expand, children: [
+          fallback(),
+          Image.network(
+            url!,
+            fit: fit,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: true,
+            frameBuilder: (_, child, frame, syncLoaded) => (syncLoaded || frame != null) ? child : const SizedBox.shrink(),
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ]);
       }),
     );
   }

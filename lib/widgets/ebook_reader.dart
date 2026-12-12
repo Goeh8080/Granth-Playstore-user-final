@@ -10,6 +10,7 @@ import '../services/device_profile.dart';
 import '../services/pdf_builder.dart' show pdfPageLabel;
 import '../services/pdf_pages.dart';
 import 'ebook_pdfjs_view.dart';
+import 'zoom.dart' show AppZoom;
 import '../theme/ios_transitions.dart';
 /// Official eBook (com.satlokashram.ebook 1.0.3) open path: full download, then
 /// pdf.js in a WebView rendering one page at a time. Tests keep a fake 4-page
@@ -88,8 +89,16 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
     super.initState();
     final id = widget.book.file.trim();
     if (id.isNotEmpty) Analytics.I.fb('pdf_open', {'granth_id': id});
+    // The page zooms inside the reader itself (pdf.js re-renders at the zoom scale): the app-wide
+    // pinch must stay out of the way while the reader is open.
+    _suspendAppZoom = true;
+    Future.microtask(() {
+      if (_suspendAppZoom) AppZoom.suspended.value++;
+    });
     _boot();
   }
+
+  bool _suspendAppZoom = false;
 
   Future<void> _boot() async {
     await Future<void>.delayed(Duration.zero);
@@ -172,6 +181,12 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
     _open.dispose();
     _zoom.dispose();
     _goto.dispose();
+    if (_suspendAppZoom) {
+      _suspendAppZoom = false;
+      Future.microtask(() {
+        if (AppZoom.suspended.value > 0) AppZoom.suspended.value--;
+      });
+    }
     for (final im in _bitmaps.values) {
       im.dispose();
     }

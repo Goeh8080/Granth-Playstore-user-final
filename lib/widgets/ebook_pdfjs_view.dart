@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart' show EagerGestureRecognizer, OneSequenceGestureRecognizer;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -163,6 +165,10 @@ class EbookPdfJsViewState extends State<EbookPdfJsView> {
   Widget build(BuildContext context) {
     final ctl = _ctl;
     if (ctl == null) return const ColoredBox(color: Color(0xFFFFFDF8));
-    return WebViewWidget(controller: ctl);
+    // Every finger belongs to the page: pdf.js zooms / pans it, no Flutter recogniser may steal a pinch.
+    return WebViewWidget(
+      controller: ctl,
+      gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())},
+    );
   }
 }

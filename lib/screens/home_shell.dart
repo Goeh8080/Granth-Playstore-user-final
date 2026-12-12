@@ -977,29 +977,7 @@ class BottomTabs extends StatelessWidget {
             BoxShadow(color: GColors.brown.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
           ],
         ),
-        child: LayoutBuilder(builder: (context, cons) {
-          final n = _tabs.length;
-          final selected = [for (var i = 0; i < n; i++) if (_active(i)) i].firstOrNull ?? 0;
-          final t = n <= 1 ? 0.0 : selected / (n - 1);
-          return Stack(children: [
-            AnimatedAlign(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeInOut,
-              alignment: Alignment(-1 + 2 * t, 0),
-              child: FractionallySizedBox(
-                widthFactor: 1 / n,
-                heightFactor: 1,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: GColors.pillMaroon, borderRadius: BorderRadius.circular(26)),
-                  ),
-                ),
-              ),
-            ),
-            Row(children: [for (var i = 0; i < n; i++) Expanded(child: _tab(i))]),
-          ]);
-        }),
+        child: Row(children: [for (var i = 0; i < _tabs.length; i++) Expanded(child: _tab(i))]),
       ),
     );
   }
@@ -1034,8 +1012,11 @@ class BottomTabs extends StatelessWidget {
           }
         },
         scale: 0.94,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(color: active ? GColors.pillMaroon : Colors.transparent, borderRadius: BorderRadius.circular(26)),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

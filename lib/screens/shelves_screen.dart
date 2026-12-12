@@ -102,9 +102,8 @@ Tone _tone(String t) => switch (t) {
 
 String _count(int granths, int pramans) => pramans > 0 ? '$granths ग्रंथ • $pramans प्रमाण' : '$granths ग्रंथ';
 
-/// The folder grid uses the same persisted 1×1 / 2×2 / 3×3 choice as the granth cards
-/// (`Store.kGranthCols`; until the user chooses: the admin's `ui.grid`, else 2×2), so one switch
-/// lays out the whole Granth tab.
+/// The folder grid has its OWN persisted 1x1 / 2x2 / 3x3 choice (Store.kShelfCols; until the user chooses:
+/// the admin's ui.grid_pages.shelves / ui.grid, else 2x2). It is no longer tied to the Granth list grid.
 int folderCols() => UiPrefs.I.shelfCols;
 
 /// The size of a folder's picture for a column count: big and clear in 2×2.
@@ -410,7 +409,7 @@ class _FolderScreenState extends State<_FolderScreen> with LivePanel {
                 ? folderPic('folder:${religion.id}', 44, ReligionSymbol(religion.icon, tone: _tone(religion.tone), size: 44), iconKey: religion.icon)
                 : folderPic('folder:${group.id}', 44, GroupIcon(group.icon, size: 44), iconKey: group.icon),
             tools: Tools(
-              grid: GridSwitch(locked: UiPrefs.I.gridLocked(searching ? 'granths' : 'shelves'), options: const [1, 2, 3], value: cols, onChanged: (v) => UiPrefs.I.setCols(Store.kGranthCols, v)),
+              grid: GridSwitch(locked: UiPrefs.I.gridLocked(searching ? 'granths' : 'shelves'), options: const [1, 2, 3], value: cols, onChanged: (v) => UiPrefs.I.setCols(searching ? Store.kGranthCols : Store.kShelfCols, v)),
               search: SearchField(placeholder: 'सभी ग्रंथों में खोजें', initial: _query, suggestions: granthSuggestions, onChanged: (q) {
                 Places.setQuery(_place, q);
                 setState(() => _query = q);

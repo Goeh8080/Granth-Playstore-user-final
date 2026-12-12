@@ -32,6 +32,10 @@ class Store {
   static const kPramanCols = 'praman-cols';
   static const kGalleryCols = 'gallery-cols';
   static const kUiCols = 'ui-cols';
+  /// Folder (shelves) grid: its own choice, independent of the Granth list grid.
+  static const kShelfCols = 'shelf-cols';
+  /// ग्रंथों की PDF (Original PDF) tab grid: its own choice.
+  static const kOriginalPdfCols = 'origpdf-cols';
   static const kPdfStyle = 'pdf-style';
   static const kLook = 'granth-look';
   static const kTheme = 'granth-theme';

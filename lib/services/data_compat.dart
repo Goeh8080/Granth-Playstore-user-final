@@ -40,7 +40,7 @@ class DataCompat {
 
   /// Settings that are stored as text (kept identical to the original web app's keys).
   static const List<String> textKeys = [
-    Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, Store.kUiCols,
+    Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, Store.kUiCols, Store.kShelfCols, Store.kOriginalPdfCols,
     Store.kPdfStyle, Store.kLook, Store.kTheme, Store.kTextSize, Store.kWifiOnly, Store.kAutoSync, Store.kAutoDownload, Store.kOfflineMode, Store.kKeepAwake,
     Store.kHash, Store.kOfflineIds, Store.kDevice, Store.kNotifAsked, Store.kNotifHint,
     Store.kAnimations,

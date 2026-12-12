@@ -34,7 +34,7 @@ const kAartiStreamUrl = {
 };
 
 const kAartiYoutubeUrl = {
-  'manglacharan': 'https://www.youtube.com/watch?v=of1JUoU3Ud8',
+  'manglacharan': 'https://youtu.be/wqlb4C68xOI?si=lsSs-DJPEOBFPbVt',
   'nitya_niyam': 'https://www.youtube.com/watch?v=PioAYDK880A',
   'asur_nikandan': 'https://www.youtube.com/watch?v=_gm-NcYHCls',
   'sandhya_aarti': 'https://www.youtube.com/watch?v=F0VPL-SWHUE',
@@ -44,7 +44,7 @@ const kAartiYoutubeUrl = {
 };
 
 const kAartis = [
-  Aarti('manglacharan', 'मंगलाचरण', 'प्रातः', asset: kManglacharanAsset, youtubeUrl: 'https://www.youtube.com/watch?v=of1JUoU3Ud8'),
+  Aarti('manglacharan', 'मंगलाचरण', 'प्रातः', asset: kManglacharanAsset, youtubeUrl: 'https://youtu.be/wqlb4C68xOI?si=lsSs-DJPEOBFPbVt'),
   Aarti('nitya_niyam', 'नित्य नियम', 'प्रातः', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Nitayniyam.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=PioAYDK880A'),
   Aarti('asur_nikandan', 'असुर निकंदन रमैणी', 'दोपहर', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Asurnikandanrameni.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=_gm-NcYHCls'),
   Aarti('sandhya_aarti', 'संध्या आरती', 'सायं', streamUrl: 'https://www.jagatgururampalji.org/bhakti%20bodh/Sandhyaaarti.mp3', youtubeUrl: 'https://www.youtube.com/watch?v=F0VPL-SWHUE'),

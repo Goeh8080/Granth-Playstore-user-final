@@ -85,22 +85,22 @@ void main() {
     expect(UiPrefs.I.pageCols('pramans', Store.kPramanCols), 2);
   });
 
-  testWidgets('grid_pages: number and {default} are defaults, {force} wins and locks', (t) async {
+  testWidgets('grid_pages: number and {default} are defaults, {force} is still parsed but never locks the user', (t) async {
     expect(parseGridPages({'grid_pages': {'granth': 3, 'topics': {'default': 1}, 'pramans': {'force': 1}}}), {'granths': 3, 'topics': 1});
     expect(parseGridForce({'grid_pages': {'granth': {'force': 1}, 'topics': 2, 'gallery': {'force': 7}}}), {'granths': 1});
     Store.I.setString(Store.kGranthCols, '2');
     RemoteConfig.I.uiGridPages = {'granths': 3};
     expect(UiPrefs.I.granthCols, 2); // user › default
     RemoteConfig.I.uiGridForce = {'granths': 1};
-    expect(UiPrefs.I.granthCols, 1); // force › user
-    expect(UiPrefs.I.gridLocked('granths'), isTrue);
+    expect(UiPrefs.I.granthCols, 2); // the user's choice wins over an admin force
+    expect(UiPrefs.I.gridLocked('granths'), isFalse);
     AppNav.I.go('#/granths?all=1'); // Test the granth grid, not the shelves grid.
     await boot(t);
-    expect(find.byKey(const ValueKey('grid-locked')), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('grid-2')).first, warnIfMissed: false);
+    expect(find.byKey(const ValueKey('grid-locked')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('grid-3')).first, warnIfMissed: false);
     await settle(t);
-    expect(Store.I.getString(Store.kGranthCols), '2');
-    expect(UiPrefs.I.granthCols, 1);
+    expect(Store.I.getString(Store.kGranthCols), '3');
+    expect(UiPrefs.I.granthCols, 3);
   });
 
   testWidgets('accepted terms: no terms page after a cold restart', (t) async {
@@ -171,7 +171,7 @@ void main() {
     Store.I.setString(Store.kPramanCols, '3');
     expect(UiPrefs.I.pageCols('pramans', Store.kPramanCols), 2, reason: 'user value snapped to the page');
     RemoteConfig.I.uiGridForce = {'pramans': 1};
-    expect(UiPrefs.I.pageCols('pramans', Store.kPramanCols), 1, reason: 'force › user');
+    expect(UiPrefs.I.pageCols('pramans', Store.kPramanCols), 2, reason: 'an admin force never overrides the user');
     await settle(t);
   });
 }

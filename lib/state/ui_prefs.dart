@@ -44,7 +44,8 @@ class UiPrefs extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Columns of a grid. Priority: admin force › the user's saved choice › admin default › 2.
+  /// Columns of a grid. Priority: the user's saved choice › admin default › 2. The admin can no longer
+  /// lock a layout (Dec 12: no restrictions on page layout); [forced] is ignored by every caller.
   /// The result is always one of [allowed], so the grid button and the layout always match
   /// (an admin `3` on a 1|2 page is shown as 2, never as an unlabeled third column).
   int cols(String key, {required List<int> allowed, required int fallback, int? forced}) {
@@ -61,17 +62,21 @@ class UiPrefs extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The admin forces this page's grid: the grid button is locked.
-  bool gridLocked(String page) => RemoteConfig.I.gridForced(page) != null;
+  /// Layouts are never locked: on every page the user picks (and keeps) their own grid.
+  bool gridLocked(String page) => false;
 
-  /// Folder (shelves) and granth grids: force › the user's choice › admin default › 2.
-  int get granthCols => cols(Store.kGranthCols, allowed: const [1, 2, 3], fallback: RemoteConfig.I.gridFor('granths') ?? 2, forced: RemoteConfig.I.gridForced('granths'));
+  /// Granth list grid: the user's choice › admin default › 2.
+  int get granthCols => cols(Store.kGranthCols, allowed: const [1, 2, 3], fallback: RemoteConfig.I.gridFor('granths') ?? 2);
 
-  /// Folder (shelves) grid: same user choice as the granth grid; admin `grid_pages.shelves`.
-  int get shelfCols => cols(Store.kGranthCols, allowed: const [1, 2, 3], fallback: RemoteConfig.I.gridFor('shelves') ?? 2, forced: RemoteConfig.I.gridForced('shelves'));
+  /// Folder (shelves) grid: its OWN choice (not coupled to the Granth list). Until the user picks one:
+  /// the admin default, else 2.
+  int get shelfCols => cols(Store.kShelfCols, allowed: const [1, 2, 3], fallback: RemoteConfig.I.gridFor('shelves') ?? 2);
+
+  /// ग्रंथों की PDF (Original PDF) tab grid: its own choice, default 3×3.
+  int get originalPdfCols => cols(Store.kOriginalPdfCols, allowed: const [1, 2, 3], fallback: 3);
 
   /// Topic / praman / gallery grids (1|2).
-  int pageCols(String page, String key) => cols(key, allowed: const [1, 2], fallback: RemoteConfig.I.gridFor(page) ?? 2, forced: RemoteConfig.I.gridForced(page));
+  int pageCols(String page, String key) => cols(key, allowed: const [1, 2], fallback: RemoteConfig.I.gridFor(page) ?? 2);
 
   /// The signed config changed `ui.grid`: grids that still follow the default redraw.
   void remoteChanged() => notifyListeners();
@@ -80,7 +85,7 @@ class UiPrefs extends ChangeNotifier {
 
   /// `tg()` — the global layout switch in settings.
   void setLayout(int v) {
-    for (final k in [Store.kUiCols, Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols]) {
+    for (final k in [Store.kUiCols, Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, Store.kShelfCols, Store.kOriginalPdfCols]) {
       Store.I.setString(k, '$v');
     }
     notifyListeners();
@@ -194,7 +199,7 @@ class UiPrefs extends ChangeNotifier {
   /// Settings → "सेटिंग रीसेट करें": every setting back to its default. Downloaded granths,
   /// pages, gallery and PDFs are never touched.
   static const settingKeys = [
-    Store.kLook, Store.kTheme, Store.kUiCols, Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, //
+    Store.kLook, Store.kTheme, Store.kUiCols, Store.kTopicCols, Store.kGranthCols, Store.kPramanCols, Store.kGalleryCols, Store.kShelfCols, Store.kOriginalPdfCols, //
     Store.kPdfStyle, Store.kTextSize, Store.kWifiOnly, Store.kAutoDownload, Store.kOfflineMode, Store.kAutoSync, Store.kKeepAwake, Store.kAnimations, Store.kTaskbar,
   ];
   Future<void> resetAll() async {

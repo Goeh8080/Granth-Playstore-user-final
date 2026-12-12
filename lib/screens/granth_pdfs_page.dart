@@ -14,12 +14,17 @@ import '../state/toast.dart';
 import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/ebook_reader.dart';
-import '../widgets/granth_image.dart' show displayDecodeWidth;
 import '../widgets/panel.dart';
+import '../widgets/live_panel.dart';
+import '../widgets/granth_image.dart' show GranthImage, ShotKind;
+import '../state/ui_prefs.dart';
+import '../state/places.dart';
+import '../models/models.dart';
 import 'bhakti_bodh.dart' show GurujiBook;
 import '../theme/ios_transitions.dart';
 
-/// Drawer entry under भक्ति बोध: a 3×3 grid of framed Granth PDF covers, shown inside HomeShell.
+/// Drawer entry under भक्ति बोध: the Original PDF tab. Proper Granth-style cards (cover, title, author,
+/// description) with their own 1×1 / 2×2 / 3×3 switch (Store.kOriginalPdfCols, default 3×3), shown inside HomeShell.
 class GranthPdfsPage extends StatefulWidget {
   const GranthPdfsPage({super.key});
 
@@ -43,10 +48,11 @@ List<GranthPdfCfg> granthPdfItems() {
   return out;
 }
 
-class _GranthPdfsPageState extends State<GranthPdfsPage> {
+class _GranthPdfsPageState extends State<GranthPdfsPage> with LivePanel {
+  static const _placeKey = 'granth-pdfs-place';
   final Map<String, double> _progress = {};
   final Map<String, CancelToken> _tokens = {};
-  String _q = '';
+  late String _q = Places.query(_placeKey);
 
   void _cancelDownload(String id) {
     final t = _tokens.remove(id);
@@ -105,99 +111,147 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> {
     final items = q.isEmpty
         ? all
         : all.where((g) => '${g.title} ${g.author} ${g.description}'.toLowerCase().contains(q.toLowerCase())).toList();
+    final cols = UiPrefs.I.originalPdfCols;
+    final dx = panelDx();
+    final byId = {for (final g in CatalogStore.I.granths) g.id: g};
+    final grid = GridSwitch(options: const [1, 2, 3], value: cols, onChanged: (v) => UiPrefs.I.setCols(Store.kOriginalPdfCols, v));
+    final search = SearchField(
+      placeholder: 'ग्रंथ खोजें',
+      initial: _q,
+      onChanged: (v) {
+        Places.setQuery(_placeKey, v);
+        setState(() => _q = v);
+      },
+    );
     return SliverMainAxisGroup(slivers: [
-      const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: PageHeader(tone: Tone.maroon, icon: 'book-open', title: 'ग्रंथों की PDF', subtitle: 'पवित्र ग्रंथ · PDF खोलें'),
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: TextField(
-            key: const ValueKey('granth-pdfs-search'),
-            onChanged: (v) => setState(() => _q = v),
-            decoration: InputDecoration(
-              hintText: 'ग्रंथ खोजें',
-              prefixIcon: const Icon(Icons.search, color: GColors.muted),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: GColors.creamDark)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: GColors.creamDark)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
+      StickyHeader(
+        child: Entry(
+          index: 0,
+          dx: dx,
+          child: PageHeader(
+            tone: Tone.maroon,
+            icon: 'book-open',
+            title: 'ग्रंथों की PDF',
+            subtitle: 'पवित्र ग्रंथ · PDF खोलें',
+            titleOneLine: true,
+            tools: Tools(grid: grid, search: search),
           ),
         ),
       ),
+      const SliverToBoxAdapter(child: SizedBox(height: 18)),
       if (items.isEmpty)
         SliverToBoxAdapter(child: Center(child: Padding(padding: const EdgeInsets.only(top: 32), child: Text(all.isEmpty ? 'कोई ग्रंथ PDF नहीं' : 'कोई परिणाम नहीं', style: GText.sans(size: 15, color: GColors.muted)))))
       else
-        SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: 0.52),
-          delegate: SliverChildBuilderDelegate(
-            (context, i) => _PdfTile(
+        // Keyed by the column count: switching 1×1 / 2×2 / 3×3 re-lays out the grid.
+        KeyedSubtree(
+          key: ValueKey('granth-pdfs-grid-$cols'),
+          child: gridSliver(
+            count: items.length,
+            cols: cols,
+            gap: cols == 1 ? 14 : (cols == 2 ? 10 : 8),
+            item: (context, i) => GranthPdfCard(
               key: ValueKey('granth-pdf-${items[i].id}'),
               item: items[i],
+              granth: byId[items[i].id],
+              cols: cols,
               progress: _progress[items[i].id],
               onOpen: () => _open(items[i]),
               onCancel: () => _cancelDownload(items[i].id),
             ),
-            childCount: items.length,
           ),
         ),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
     ]);
   }
 }
 
-class _PdfTile extends StatelessWidget {
-  const _PdfTile({super.key, required this.item, required this.onOpen, this.progress, this.onCancel});
+/// One Original PDF card, built like the Granth tab's card ([GranthCard]): script title, author,
+/// description, cover and a button row; sized for 1×1 / 2×2 / 3×3.
+class GranthPdfCard extends StatelessWidget {
+  const GranthPdfCard({super.key, required this.item, required this.onOpen, required this.cols, this.granth, this.progress, this.onCancel});
   final GranthPdfCfg item;
+  final Granth? granth;
+  final int cols;
   final VoidCallback onOpen;
   final VoidCallback? onCancel;
   final double? progress;
 
-  @override
-  Widget build(BuildContext context) {
-    final cw = displayDecodeWidth(context, 140);
-    final cover = item.cover.isNotEmpty
-        ? ColoredBox(color: const Color(0xFFF5E6C8), child: Image.network(item.cover, fit: BoxFit.contain, alignment: Alignment.center, cacheWidth: cw, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _coverFallback()))
-        : _coverFallback();
-    return GCard(
-      onTap: onOpen,
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: GColors.gold, width: 2),
-              boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.16), blurRadius: 6, offset: const Offset(0, 2))],
-            ),
-            child: ClipRRect(borderRadius: BorderRadius.circular(6), child: cover),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GText.sans(size: 12, weight: FontWeight.w800, color: GColors.maroon, height: 1.2)),
-        if (item.author.isNotEmpty)
-          Text(item.author, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GText.sans(size: 10, color: GColors.saffronDark)),
-        const SizedBox(height: 4),
-        if (progress != null) ...[
-          LinearProgressIndicator(value: progress == 0 ? null : progress, color: GColors.maroon, backgroundColor: GColors.creamDark, minHeight: 4),
-          TextButton(
-            key: ValueKey('granth-pdf-cancel-${item.id}'),
-            onPressed: onCancel,
-            style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-            child: Text('रद्द करें', style: GText.sans(size: 11, weight: FontWeight.w800, color: GColors.maroon)),
-          ),
-        ] else
-          Pill(label: 'PDF खोलें', tone: PillTone.maroon, onTap: onOpen, minHeight: 32, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), fontSize: 11, weight: FontWeight.w700, iconSize: 12),
-      ]),
+  Widget _cover() {
+    final hasCatalogCover = granth != null && granth!.imagePath.isNotEmpty;
+    if (item.cover.isEmpty && hasCatalogCover) {
+      return GranthImage(path: granth!.imagePath, kind: ShotKind.cover);
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(color: GColors.creamDark, border: Border.all(color: GColors.creamDark), borderRadius: BorderRadius.circular(8)),
+      clipBehavior: Clip.antiAlias,
+      child: item.cover.isNotEmpty
+          ? Image.network(item.cover, width: double.infinity, fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _coverFallback())
+          : _coverFallback(),
     );
   }
 
-  Widget _coverFallback() => const ColoredBox(
-        color: Color(0xFFF5E6C8),
-        child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)),
+  Widget _coverFallback() => const SizedBox(
+        height: 120,
+        width: double.infinity,
+        child: ColoredBox(color: Color(0xFFF5E6C8), child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon))),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context).width;
+    final gap = cols == 1 ? 14.0 : (cols == 2 ? 10.0 : 8.0);
+    final inner = (screen - 32 - gap * (cols - 1)) / cols - (cols == 1 ? 32 : 20) - 2;
+    final tiny = inner <= 155;
+    final titleSize = tiny ? 12.0 : (cols == 1 ? 18.0 : (cols == 2 ? 15.0 : 13.0));
+    final authorSize = cols == 1 ? 13.0 : 12.0;
+    final (pillH, pillPad, pillFont) = tiny
+        ? (34.0, const EdgeInsets.symmetric(horizontal: 8, vertical: 7), 12.0)
+        : cols == 3
+            ? (36.0, const EdgeInsets.symmetric(horizontal: 9, vertical: 8), 13.0)
+            : (42.0, const EdgeInsets.symmetric(horizontal: 14, vertical: 10), 15.0);
+    final desc = item.description.isNotEmpty ? item.description : (granth?.description ?? '');
+    return GCard(
+      padding: EdgeInsets.all(cols == 1 ? 16 : 10),
+      clip: true,
+      onTap: onOpen,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(item.title, maxLines: tiny ? 4 : null, overflow: tiny ? TextOverflow.ellipsis : null, style: GText.script(size: titleSize, color: GColors.maroon)),
+        if (item.author.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(padding: EdgeInsets.only(top: 2), child: GIcon('pen-line', size: 14, color: GColors.saffronDark)),
+              const SizedBox(width: 6),
+              Flexible(child: Text(item.author, maxLines: tiny ? 2 : null, overflow: tiny ? TextOverflow.ellipsis : null, style: GText.sans(size: authorSize, weight: FontWeight.w700, color: GColors.saffronDark))),
+            ]),
+          ),
+        if (desc.isNotEmpty && cols < 3)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(desc, maxLines: cols == 2 ? 4 : null, overflow: cols == 2 ? TextOverflow.ellipsis : null, style: GText.sans(size: 14, color: GColors.muted, height: 1.55)),
+          ),
+        _cover(),
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.only(top: 12),
+          width: double.infinity,
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: GColors.creamDark))),
+          child: progress != null
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  LinearProgressIndicator(value: progress == 0 ? null : progress, color: GColors.maroon, backgroundColor: GColors.creamDark, minHeight: 4),
+                  TextButton(
+                    key: ValueKey('granth-pdf-cancel-${item.id}'),
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: Text('रद्द करें', style: GText.sans(size: 11, weight: FontWeight.w800, color: GColors.maroon)),
+                  ),
+                ])
+              : Wrap(spacing: 8, runSpacing: 8, children: [
+                  Pill(label: 'PDF खोलें', tone: PillTone.maroon, onTap: onOpen, minHeight: pillH, padding: pillPad, fontSize: pillFont, weight: FontWeight.w700, iconSize: 16),
+                ]),
+        ),
+      ]),
+    );
+  }
 }

@@ -47,9 +47,13 @@ String? storedGranthView() {
   return Store.I.getString(granthViewKey);
 }
 
-/// Effective root Granth view: admin `ui.granth_view_mode` (folders/list) wins, else the
-/// account's saved choice, else folders.
-String granthViewMode() => RemoteConfig.I.uiGranthViewMode ?? (storedGranthView() == 'list' ? 'list' : 'folders');
+/// Effective root Granth view: the account's saved choice wins, else the admin's default
+/// (folders/list), else folders. The admin can no longer lock it.
+String granthViewMode() {
+  final s = storedGranthView();
+  if (s == 'list' || s == 'folders') return s!;
+  return RemoteConfig.I.uiGranthViewMode == 'list' ? 'list' : 'folders';
+}
 
 /// Bumped whenever the user changes the view in Settings / the filter sheet (the root rebuilds).
 final ValueNotifier<int> granthViewChanged = ValueNotifier(0);
@@ -60,8 +64,8 @@ Future<void> setGranthView(String mode) async {
   granthViewChanged.value++;
 }
 
-/// The admin forces the view (no chooser, no setting).
-bool granthViewForced() => RemoteConfig.I.uiGranthViewMode != null;
+/// The view is never locked any more (the admin value is only the default).
+bool granthViewForced() => false;
 
 /// The two pills "फ़ोल्डर" / "एक सूची" (Settings → ग्रंथ दृश्य, and the search bar's filter sheet).
 List<Widget> granthViewPills({VoidCallback? after}) {

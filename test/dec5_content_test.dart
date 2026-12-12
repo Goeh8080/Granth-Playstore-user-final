@@ -206,11 +206,11 @@ void main() {
     expect(find.text('PDF खोलें'), findsOneWidget);
   });
 
-  testWidgets('Granth tab keeps only हाईलाइट PDF', (t) async {
+  testWidgets('Granth tab shows Original PDF and हाईलाइट PDF', (t) async {
     await boot(t);
     AppNav.I.go('#/granths?all=1');
     await settle(t);
-    expect(find.text('Original PDF'), findsNothing);
+    expect(find.text('Original PDF'), findsWidgets);
     expect(find.text('हाईलाइट PDF'), findsWidgets);
   });
 

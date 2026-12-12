@@ -110,9 +110,24 @@ class ZoomStageState extends State<ZoomStage> with SingleTickerProviderStateMixi
   }
 
   bool _moved = false;
+  int _fingers = 1;
+  double _scaleBase = 1;
+
+  /// Starts a fresh baseline at the current view: used at the start of a gesture and whenever the
+  /// number of fingers changes mid-gesture (the recogniser's scale / focal restart there, which
+  /// used to make the picture jump back to its starting zoom when one finger of a pinch lifted).
+  void _rebase(ScaleUpdateDetails? d, Offset focal) {
+    _anim.stop();
+    _start = _v;
+    _focal0 = focal;
+    _scaleBase = (d == null || d.scale <= 0) ? 1 : d.scale;
+    _fingers = d?.pointerCount ?? _fingers;
+  }
 
   void _onStart(ScaleStartDetails d) {
     _moved = false;
+    _fingers = d.pointerCount;
+    _scaleBase = 1;
     _start = _v;
     _focal0 = d.localFocalPoint;
   }
@@ -123,9 +138,11 @@ class ZoomStageState extends State<ZoomStage> with SingleTickerProviderStateMixi
       _moved = true;
       _anim.stop();
       _start = _v;
-      _focal0 = d.localFocalPoint - (d.localFocalPoint - _focal0);
+      _scaleBase = 1;
+    } else if (d.pointerCount != _fingers) {
+      _rebase(d, d.localFocalPoint);
     }
-    final s = (_start.scale * d.scale).clamp(1.0, widget.maxScale);
+    final s = (_start.scale * (d.scale / _scaleBase)).clamp(1.0, widget.maxScale);
     final q = (_focal0 - _start.offset) / _start.scale;
     final next = ZoomView(s, d.localFocalPoint - q * s).clamp(_box);
     if (next.scale != _v.scale || next.offset != _v.offset) setState(() => _v = next);
@@ -133,6 +150,8 @@ class ZoomStageState extends State<ZoomStage> with SingleTickerProviderStateMixi
 
   void _onEnd(ScaleEndDetails d) {
     if (!_moved) return; // a plain tap (e.g. part of a double tap)
+    // One finger of a pinch lifted, another is still down: the gesture goes on (no snap, no glide).
+    if (d.pointerCount > 0) return;
     _moved = false;
     if (_v.scale <= 1.08) {
       _animateTo(ZoomView.identity);
@@ -163,7 +182,11 @@ class ZoomStageState extends State<ZoomStage> with SingleTickerProviderStateMixi
   void _up(PointerEvent e) {
     _pointers = math.max(0, _pointers - 1);
     final wasMulti = _multi;
-    if (_pointers == 0) _multi = false;
+    if (_pointers == 0) {
+      _multi = false;
+      // The last finger of a pinch can lift without a final end callback: never stay stuck at 1.0x–1.08x.
+      if (_v.scale > 1.0 && _v.scale <= 1.08 && !_anim.isAnimating) _animateTo(ZoomView.identity);
+    }
     if (e is! PointerUpEvent || wasMulti) return;
     final t = e.timeStamp.inMilliseconds;
     if (t - _tapDownAt > 260 || (e.localPosition - _tapDownPos).distance > kTouchSlop) return;

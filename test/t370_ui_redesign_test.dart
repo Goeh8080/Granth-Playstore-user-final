@@ -62,7 +62,7 @@ void main() {
 
   for (final cols in [1, 2, 3]) {
     testWidgets('Granth tab $cols×$cols: old header (t421, no hero), grid toggle, search + filter, religion tiles with real counts', (t) async {
-      UiPrefs.I.setCols(Store.kGranthCols, cols);
+      UiPrefs.I.setCols(Store.kShelfCols, cols);
       await boot(t, h: cols == 1 ? 1100 : 900);
       // t421: the old PageHeader is back (the temple/serif hero is removed)
       expect(find.byType(PageHeader), findsWidgets);
@@ -91,7 +91,7 @@ void main() {
 
   testWidgets('home tiles use the shared v3 premium icons (glossy 3D), shimmer on in the grid', (t) async {
     expect(GranthIconStyle.premium, isTrue);
-    UiPrefs.I.setCols(Store.kGranthCols, 3);
+    UiPrefs.I.setCols(Store.kShelfCols, 3);
     await boot(t);
     final tiles = t.widgetList<ReligionSymbol>(find.byType(ReligionSymbol)).toList();
     expect(tiles.length, greaterThanOrEqualTo(8));
@@ -170,7 +170,7 @@ void main() {
     expect(src.contains('remove(Store.kGranthView)'), isFalse);
   });
 
-  testWidgets('admin override: no chooser and the setting is locked', (t) async {
+  testWidgets('admin view value: no chooser, but the setting is not locked', (t) async {
     await Store.I.remove(granthViewKey);
     RemoteConfig.I.uiGranthViewMode = 'list';
     await boot(t);
@@ -178,7 +178,10 @@ void main() {
     await t.tap(find.byKey(const ValueKey('search-filter')));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('granth-view-sheet')), findsOneWidget);
-    expect(find.textContaining('एडमिन द्वारा नियंत्रित'), findsOneWidget);
+    expect(find.textContaining('एडमिन द्वारा नियंत्रित'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('set-granth-view-video-folders')));
+    await settle(t, 6);
+    expect(granthViewMode(), 'folders', reason: 'the user can change the view even when the admin sets one');
   });
 
   testWidgets('Settings does not offer a later change of the Granth view', (t) async {

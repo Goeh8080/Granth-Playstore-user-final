@@ -1,29 +1,25 @@
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/device_profile.dart';
-import '../services/ebook_download.dart';
 import '../services/file_actions.dart';
 import '../services/storage.dart';
 import '../state/router.dart';
-import '../state/toast.dart';
 import '../services/content_manifest.dart';
 import '../theme/colors.dart';
 import '../widgets/aarti_player.dart';
-import '../widgets/ebook_reader.dart';
 import '../widgets/granth_image.dart' show displayDecodeWidth;
 import '../widgets/panel.dart';
 export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
+import '../widgets/ebook_reader.dart' show kGurujiCoverAsset;
 export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, AartiMiniPlayer, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
 import '../theme/ios_transitions.dart';
 
 /// CP10 (Goutam) — भक्ति बोध, opened only from the ☰ menu (never on the dashboard): two
 /// square cards, आरती (मंगलाचरण and the three daily aartis; a tap opens the in-app audio player) and गुरुजी की पुस्तकें
-/// (every book of the eBook app, in our look). Books are NOT bundled: each PDF is downloaded
-/// from its link the first time it is opened, then kept on the phone.
+/// (every book of the eBook app, in our look). Books are NOT bundled and NOT downloaded: a tap
+/// opens the book's web link in the external browser (never inside the app).
 class BhaktiBodhPage extends StatelessWidget {
   const BhaktiBodhPage({super.key});
 
@@ -177,45 +173,11 @@ class GurujiBooksPage extends StatefulWidget {
 }
 
 class _GurujiBooksPageState extends State<GurujiBooksPage> {
-  final Map<String, double> _progress = {};
-  final Map<String, CancelToken> _tokens = {};
-
-  void _cancelDownload(String file) {
-    final t = _tokens.remove(file);
-    if (t != null && !t.isCancelled) t.cancel('user');
-  }
-
-  @override
-  void dispose() {
-    for (final t in _tokens.values) {
-      if (!t.isCancelled) t.cancel('user');
-    }
-    _tokens.clear();
-    super.dispose();
-  }
-
+  /// Guruji's books open ONLY on the web (external browser). They are never downloaded and never
+  /// opened inside the app (Dec 12: reverts the Dec 6 download + in-app reader).
   Future<void> _open(GurujiBook b) async {
-    final f = bookFile(b);
-    if (!f.existsSync()) {
-      if (_progress.containsKey(b.file)) return;
-      final token = CancelToken();
-      _tokens[b.file] = token;
-      setState(() => _progress[b.file] = 0);
-      final err = await downloadEbookPdf(url: b.url, dest: f, cancelToken: token, onProgress: (p) {
-        if (mounted) setState(() => _progress[b.file] = p);
-      });
-      _tokens.remove(b.file);
-      if (!mounted) return;
-      setState(() => _progress.remove(b.file));
-      if (err != null) {
-        if (err != kEbookDownloadCancelled) Toast.show(err);
-        return;
-      }
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push(granthRoute(
-      builder: (_) => EbookReaderPage(key: ValueKey('ebook-reader-${b.file}'), book: b, pdfPath: f.path, playOpen: !DeviceProfile.I.small),
-    ));
+    if (!b.hasWebUrl) return;
+    await FileActions.openUrl(b.url);
   }
 
   Widget _coverOf(GurujiBook b) {
@@ -251,8 +213,6 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.56),
           delegate: SliverChildBuilderDelegate((context, i) {
             final b = books[i];
-            final p = _progress[b.file];
-            final have = bookFile(b).existsSync();
             return GCard(
               key: ValueKey('book-${b.file}'),
               onTap: () => _open(b),
@@ -262,39 +222,16 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
                   child: Stack(fit: StackFit.expand, children: [
                     DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFF5E6C8), borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: GColors.brown.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]), child: _coverOf(b)),
                     Positioned.fill(child: KeyedSubtree(key: ValueKey('book-cover-${b.file}'), child: const SizedBox.expand())),
-                    if (p != null)
-                      ColoredBox(color: const Color(0x88000000), child: Center(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text(p == 0 ? 'Downloading…' : 'Downloading · ${(p * 100).round()}%', style: GText.sans(size: 11, weight: FontWeight.w700, color: GColors.goldLight)),
-                        const SizedBox(height: 6),
-                        ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: p == 0 ? null : p, minHeight: 4, color: GColors.gold, backgroundColor: const Color(0x44FFFFFF))),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          key: ValueKey('book-download-cancel-${b.file}'),
-                          onPressed: () => _cancelDownload(b.file),
-                          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), minimumSize: const Size(0, 28), foregroundColor: GColors.goldLight),
-                          child: Text('रद्द करें', style: GText.sans(size: 12, weight: FontWeight.w800, color: GColors.goldLight)),
-                        ),
-                      ])))),
                   ]),
                 ),
                 const SizedBox(height: 8),
                 Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 13, weight: FontWeight.w800, color: GColors.maroon, height: 1.25)),
                 const SizedBox(height: 2),
                 Row(children: [
-                  Expanded(child: Text(p != null ? '…' : (have ? 'ऑफ़लाइन' : 'PDF'), style: GText.sans(size: 11, color: GColors.muted))),
+                  Expanded(child: Text('PDF · वेब', style: GText.sans(size: 11, color: GColors.muted))),
                   GestureDetector(key: ValueKey('book-open-${b.file}'), onTap: () => _open(b), child: Text('खोलें', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.maroon))),
                   IconButton(key: ValueKey('book-share-${b.file}'), tooltip: 'शेयर', padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 32, minHeight: 32), onPressed: () => FileActions.shareText(b.title, b.url), icon: const GIcon('share-2', size: 16, color: GColors.brown)),
                 ]),
-                if (b.hasWebUrl)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: ValueKey('book-web-${b.file}'),
-                      onPressed: () => FileActions.openUrl(b.url),
-                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2), minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                      child: Text('Open in web', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.saffronDark)),
-                    ),
-                  ),
               ]),
             );
           }, childCount: books.length),

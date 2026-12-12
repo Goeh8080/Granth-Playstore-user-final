@@ -85,8 +85,8 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(t.widget<GridSwitch>(find.byType(GridSwitch)).value, 3);
-    expect(t.widget<GridSwitch>(find.byType(GridSwitch)).locked, isTrue);
+    expect(t.widget<GridSwitch>(find.byType(GridSwitch)).value, 2, reason: 'admin forces never override or lock the user');
+    expect(t.widget<GridSwitch>(find.byType(GridSwitch)).locked, isFalse);
   });
   test(
     'history survives preference reload and ignores corrupted storage',

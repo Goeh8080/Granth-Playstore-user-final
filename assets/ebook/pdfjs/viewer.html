@@ -6,8 +6,9 @@
   <title>eBook</title>
   <style>
     html, body { margin: 0; height: 100%; background: #FFFDF8; overflow: hidden; }
-    #wrap { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; }
-    #stage { position: relative; display: inline-block; max-width: 100%; max-height: 100%; }
+    #wrap { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+    #stage { position: relative; display: inline-block; max-width: 100%; max-height: 100%; transform-origin: 0 0; will-change: transform; }
+    #stage.anim { transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1); }
     canvas { max-width: 100%; max-height: 100%; display: block; }
     .pdf-link { position: absolute; z-index: 2; background: transparent; cursor: pointer; }
   </style>
@@ -19,14 +20,29 @@
     // Mirrors com.satlokashram.ebook 1.0.3 (Expo DOM + pdf.js 6.3):
     // fetch the whole file, getDocument({data, disableAutoFetch, useWorkerFetch:false}),
     // then getPage(n) only for the current page, with 8192 / 32e6 pixel caps.
+    //
+    // Zoom (Dec 12): pinch 1-5x, one-finger pan when zoomed, double tap 1x <-> 2.5x. The page is
+    // moved with a GPU transform while the fingers are down, then re-rendered by pdf.js at the zoom
+    // scale (vector text stays sharp; a low-resolution bitmap is never just scaled up).
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
     var MAX_BYTES = 134217728;
     var MAX_DIM = 8192;
     var MAX_AREA = 32000000;
+    var ZOOM_AREA = 16000000; // a zoomed re-render stays well inside WebView canvas memory
+    var MAX_ZOOM = 5;
+    var DOUBLE_TAP_ZOOM = 2.5;
     var pdf = null;
     var current = 1;
     var pageCount = 0;
     var renderTask = null;
+    var renderSeq = 0;
+    var lastVp = null;
+
+    // zoom state: the stage's top-left corner sits at (L, T) in the wrapper, scaled by s.
+    var Z = { s: 1, L: 0, T: 0 };
+    var wrapEl = document.getElementById('wrap');
+    var stageEl = document.getElementById('stage');
+    var rerenderTimer = null;
 
     function post(msg) {
       if (window.Host && Host.postMessage) Host.postMessage(JSON.stringify(msg));
@@ -57,45 +73,103 @@
       }
     }
 
-    async function render(n) {
+    // ---- zoom geometry (pure helpers) ----
+    function clampView(s, L, T, boxW, boxH, w, h) {
+      s = Math.max(1, Math.min(MAX_ZOOM, s));
+      var sw = w * s, sh = h * s;
+      L = sw <= boxW ? (boxW - sw) / 2 : Math.max(boxW - sw, Math.min(0, L));
+      T = sh <= boxH ? (boxH - sh) / 2 : Math.max(boxH - sh, Math.min(0, T));
+      return { s: s, L: L, T: T };
+    }
+    // keep the content point under (fx, fy) still while the scale changes from s0 (at L0, T0) to s1
+    function zoomAbout(s0, L0, T0, s1, fx, fy) {
+      var px = (fx - L0) / s0, py = (fy - T0) / s0;
+      return { s: s1, L: fx - px * s1, T: fy - py * s1 };
+    }
+
+    function boxSize() {
+      return { w: Math.max(1, wrapEl.clientWidth || window.innerWidth), h: Math.max(1, wrapEl.clientHeight || window.innerHeight) };
+    }
+    function applyView(animate) {
+      var b = boxSize();
+      var w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+      var c = clampView(Z.s, Z.L, Z.T, b.w, b.h, w, h);
+      Z.s = c.s; Z.L = c.L; Z.T = c.T;
+      if (animate) stageEl.classList.add('anim'); else stageEl.classList.remove('anim');
+      stageEl.style.transform = Z.s === 1 ? '' : 'translate(' + (Z.L - stageEl.offsetLeft) + 'px,' + (Z.T - stageEl.offsetTop) + 'px) scale(' + Z.s + ')';
+    }
+    function resetView() {
+      if (rerenderTimer) { clearTimeout(rerenderTimer); rerenderTimer = null; }
+      Z.s = 1;
+      var b = boxSize();
+      Z.L = (b.w - stageEl.offsetWidth) / 2;
+      Z.T = (b.h - stageEl.offsetHeight) / 2;
+      applyView(false);
+    }
+    function scheduleRerender() {
+      if (rerenderTimer) clearTimeout(rerenderTimer);
+      rerenderTimer = setTimeout(function () { rerenderTimer = null; if (pdf) render(current, true); }, 140);
+    }
+
+    async function render(n, zoomOnly) {
       if (!pdf) return;
       n = Math.max(1, Math.min(pageCount, n | 0));
+      var changedPage = n !== current || !lastVp;
       current = n;
+      var seq = ++renderSeq;
       if (renderTask) {
         try { renderTask.cancel(); } catch (e) {}
         renderTask = null;
       }
+      if (!zoomOnly && changedPage) resetView();
       var page = await pdf.getPage(n);
+      if (seq !== renderSeq) return;
       var base = page.getViewport({ scale: 1 });
-      var wrap = document.getElementById('wrap');
+      var wrap = wrapEl;
       var cssW = Math.max(1, wrap.clientWidth || window.innerWidth);
       var cssH = Math.max(1, wrap.clientHeight || window.innerHeight);
       var scale = cssW / base.width;
       if (base.height * scale > cssH) scale = cssH / base.height;
       var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
       var vp = page.getViewport({ scale: scale });
-      var tw = Math.floor(vp.width * dpr);
-      var th = Math.floor(vp.height * dpr);
-      if (tw > MAX_DIM || th > MAX_DIM || tw * th > MAX_AREA) {
+      var q = zoomOnly ? Z.s : 1; // render density factor: the current zoom
+      var d = dpr * q;
+      var tw = Math.floor(vp.width * d);
+      var th = Math.floor(vp.height * d);
+      if (q > 1) {
+        // zoomed re-render: shrink the density just enough to stay inside the canvas caps
+        var lim = Math.min(MAX_DIM / tw, MAX_DIM / th, Math.sqrt(ZOOM_AREA / (tw * th)));
+        if (lim < 1) { d = Math.max(dpr, d * lim); tw = Math.floor(vp.width * d); th = Math.floor(vp.height * d); }
+      } else if (tw > MAX_DIM || th > MAX_DIM || tw * th > MAX_AREA) {
         throw new Error('PDF page exceeds the bounded renderer dimensions');
       }
-      var canvas = document.getElementById('c');
+      // draw into a fresh canvas and swap it in when done: no blank flash while a page re-renders
+      var canvas = document.createElement('canvas');
       canvas.width = tw;
       canvas.height = th;
       canvas.style.width = vp.width + 'px';
       canvas.style.height = vp.height + 'px';
       var ctx = canvas.getContext('2d', { alpha: false });
       var params = { canvasContext: ctx, viewport: vp };
-      if (dpr !== 1) params.transform = [dpr, 0, 0, dpr, 0, 0];
-      renderTask = page.render(params);
+      if (d !== 1) params.transform = [d, 0, 0, d, 0, 0];
+      var task = page.render(params);
+      renderTask = task;
       try {
-        await renderTask.promise;
+        await task.promise;
       } catch (e) {
         if (e && e.name === 'RenderingCancelledException') return;
         throw e;
       }
-      post({ type: 'page', page: n });
-      await overlayLinks(page, vp, scale);
+      if (seq !== renderSeq) return;
+      var old = document.getElementById('c');
+      canvas.id = 'c';
+      if (old && old.parentNode) old.parentNode.replaceChild(canvas, old); else stageEl.insertBefore(canvas, stageEl.firstChild);
+      lastVp = vp;
+      if (!zoomOnly) {
+        applyView(false);
+        post({ type: 'page', page: n });
+        await overlayLinks(page, vp, scale);
+      }
     }
 
     async function overlayLinks(page, vp, scale) {
@@ -120,26 +194,127 @@
         var top = Math.min(rect[1], rect[3]);
         var w = Math.abs(rect[2] - rect[0]);
         var h = Math.abs(rect[3] - rect[1]);
-        var d = document.createElement('div');
-        d.className = 'pdf-link';
-        d.style.left = left + 'px';
-        d.style.top = top + 'px';
-        d.style.width = w + 'px';
-        d.style.height = h + 'px';
-        d.setAttribute('data-page', String(destPage));
+        var dv = document.createElement('div');
+        dv.className = 'pdf-link';
+        dv.style.left = left + 'px';
+        dv.style.top = top + 'px';
+        dv.style.width = w + 'px';
+        dv.style.height = h + 'px';
+        dv.setAttribute('data-page', String(destPage));
         (function (n) {
-          d.addEventListener('click', function (ev) {
+          dv.addEventListener('click', function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
             render(n);
           });
         })(destPage);
-        stage.appendChild(d);
+        stage.appendChild(dv);
       }
     }
 
+    // ---- touch: pinch, pan, double tap (Pointer Events; the page itself never scrolls) ----
+    var pts = {};      // pointerId -> {x, y}
+    var g = null;      // active gesture baseline
+    var lastTapAt = 0, lastTapX = 0, lastTapY = 0;
+    var downAt = 0, downX = 0, downY = 0, moved = false, multi = false;
+
+    function ptList() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
+    function rebase() {
+      var p = ptList();
+      if (p.length >= 2) {
+        g = { mode: 'pinch', d0: Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)), mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2, s: Z.s, L: Z.L, T: Z.T };
+      } else if (p.length === 1) {
+        g = { mode: 'pan', x: p[0].x, y: p[0].y, s: Z.s, L: Z.L, T: Z.T };
+      } else {
+        g = null;
+      }
+    }
+    function localPoint(e) {
+      var r = wrapEl.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    wrapEl.addEventListener('pointerdown', function (e) {
+      if (!pdf) return;
+      var lp = localPoint(e);
+      pts[e.pointerId] = lp;
+      if (rerenderTimer) { clearTimeout(rerenderTimer); rerenderTimer = null; }
+      stageEl.classList.remove('anim');
+      var n = ptList().length;
+      if (n === 1) { downAt = Date.now(); downX = lp.x; downY = lp.y; moved = false; multi = false; }
+      if (n >= 2) multi = true;
+      rebase();
+    });
+    wrapEl.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId] || !g) return;
+      var lp = localPoint(e);
+      pts[e.pointerId] = lp;
+      if (Math.hypot(lp.x - downX, lp.y - downY) > 8) moved = true;
+      var b = boxSize();
+      var w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+      if (g.mode === 'pinch') {
+        var p = ptList();
+        if (p.length < 2) return;
+        var d = Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y));
+        var mx = (p[0].x + p[1].x) / 2, my = (p[0].y + p[1].y) / 2;
+        var s1 = Math.max(1, Math.min(MAX_ZOOM, g.s * d / g.d0));
+        var z = zoomAbout(g.s, g.L, g.T, s1, g.mx, g.my);
+        // follow the fingers' centre while pinching
+        var c = clampView(z.s, z.L + (mx - g.mx), z.T + (my - g.my), b.w, b.h, w, h);
+        Z.s = c.s; Z.L = c.L; Z.T = c.T;
+        applyView(false);
+      } else if (g.mode === 'pan' && Z.s > 1) {
+        var c2 = clampView(g.s, g.L + (lp.x - g.x), g.T + (lp.y - g.y), b.w, b.h, w, h);
+        Z.s = c2.s; Z.L = c2.L; Z.T = c2.T;
+        applyView(false);
+      }
+      e.preventDefault();
+    });
+    function endPointer(e) {
+      if (!pts[e.pointerId]) return;
+      var lp = pts[e.pointerId];
+      delete pts[e.pointerId];
+      var left = ptList().length;
+      if (left > 0) { rebase(); return; }
+      g = null;
+      var now = Date.now();
+      var tap = e.type === 'pointerup' && !multi && !moved && (now - downAt) < 260;
+      if (tap) {
+        if (now - lastTapAt < 320 && Math.hypot(lp.x - lastTapX, lp.y - lastTapY) < 48) {
+          lastTapAt = 0;
+          toggleZoom(lp.x, lp.y);
+          return;
+        }
+        lastTapAt = now; lastTapX = lp.x; lastTapY = lp.y;
+      }
+      if (Z.s < 1.08 && Z.s !== 1) {
+        resetView();
+      } else if (Z.s > 1) {
+        scheduleRerender();
+      } else if (lastVp && moved) {
+        // back at 1x after a pinch: make sure the page is at its normal density
+        scheduleRerender();
+      }
+    }
+    wrapEl.addEventListener('pointerup', endPointer);
+    wrapEl.addEventListener('pointercancel', endPointer);
+
+    function toggleZoom(fx, fy) {
+      var b = boxSize();
+      var w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+      var target;
+      if (Z.s > 1.05) {
+        target = clampView(1, 0, 0, b.w, b.h, w, h);
+      } else {
+        var z = zoomAbout(Z.s, Z.L, Z.T, DOUBLE_TAP_ZOOM, fx, fy);
+        target = clampView(z.s, z.L, z.T, b.w, b.h, w, h);
+      }
+      Z.s = target.s; Z.L = target.L; Z.T = target.T;
+      applyView(true);
+      scheduleRerender();
+    }
+
     window.goToPage = function (n) { return render(n); };
-    window.addEventListener('resize', function () { if (pdf) render(current); });
+    window.addEventListener('resize', function () { if (pdf) { lastVp = null; render(current); } });
     openBook();
   </script>
 </body>

@@ -91,7 +91,8 @@ void main() {
         await open(t, '#/granths');
         await fingerTap(t, find.byKey(ValueKey('grid-$n')), wobble: Offset.zero);
         await settle(t, 8);
-        expect(Store.I.getInt(Store.kGranthCols), n);
+        expect(Store.I.getInt(Store.kShelfCols), n);
+        expect(Store.I.getInt(Store.kGranthCols), isNull, reason: 'folder grid keeps its own choice');
         final rows = find.byType(FolderRow);
         final y0 = t.getTopLeft(rows.at(0)).dy;
         var perRow = 0;

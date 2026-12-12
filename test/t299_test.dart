@@ -53,13 +53,20 @@ void main() {
       expect(parseGranthViewMode(null), isNull);
     });
 
-    testWidgets('admin list: chooser skipped, flat list shown, saved user choice untouched', (t) async {
+    testWidgets('admin list: chooser skipped; a saved user choice wins over the admin value', (t) async {
       await Store.I.setString(granthViewKey, 'folders');
       RemoteConfig.I.uiGranthViewMode = 'list';
       await boot(t);
       expect(find.byKey(const ValueKey('granth-view-picker')), findsNothing);
-      expect(find.byType(GranthCard), findsWidgets);
+      expect(find.byType(FolderRow), findsWidgets);
+      expect(granthViewMode(), 'folders');
       expect(Store.I.getString(granthViewKey), 'folders', reason: 'old saved prefs are never rewritten');
+    });
+
+    testWidgets('admin list with no saved choice: flat list shown (admin value is the default)', (t) async {
+      RemoteConfig.I.uiGranthViewMode = 'list';
+      await boot(t);
+      expect(find.byType(GranthCard), findsWidgets);
     });
 
     testWidgets('admin folders with no saved choice: no chooser, folders shown', (t) async {

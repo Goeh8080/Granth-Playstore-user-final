@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../state/ui_prefs.dart';
@@ -24,7 +25,7 @@ class _SunPetalBackgroundState extends State<SunPetalBackground> with SingleTick
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final on = UiPrefs.I.animations && !MediaQuery.disableAnimationsOf(context);
+    final on = !kIsWeb && UiPrefs.I.animations && !MediaQuery.disableAnimationsOf(context);
     if (on) {
       if (!_c.isAnimating) _c.repeat();
     } else {

@@ -11,7 +11,6 @@ import '../services/content_manifest.dart';
 import '../services/storage.dart';
 import '../theme/colors.dart';
 import 'common.dart';
-import 'liquid_glass.dart';
 import 'counter_sound.dart';
 import '../theme/ios_transitions.dart';
 
@@ -78,10 +77,15 @@ class CounterMastButton extends StatelessWidget {
       key: const ValueKey('mast-counter'),
       onTap: () => openCounter(context),
       scale: 0.9,
-      child: LiquidGlass(
+      child: Container(
         width: size,
         height: size,
-        radius: size / 2,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+        ),
         child: const CounterLogo(size: 20, color: GColors.goldLight),
       ),
     ),

@@ -722,7 +722,8 @@ class _MalaShineState extends State<MalaShine> with SingleTickerProviderStateMix
   void initState() {
     super.initState();
     // Infinite tickers break pumpAndSettle in tests; the shine still mounts.
-    if (!_inTest) _c.repeat();
+    // Web: static mala, no shine animation.
+    if (!_inTest && !kIsWeb) _c.repeat();
   }
 
   @override
@@ -733,6 +734,7 @@ class _MalaShineState extends State<MalaShine> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return KeyedSubtree(key: ValueKey(widget.shineKey ?? 'header-mala-logo'), child: widget.child);
     final r = widget.borderRadius ?? BorderRadius.circular(widget.size / 4);
     return AnimatedBuilder(
       animation: _c,

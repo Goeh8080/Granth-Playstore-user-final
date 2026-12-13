@@ -7,7 +7,6 @@ import 'bhakti_bodh.dart';
 import 'granth_pdfs_page.dart';
 import 'youtube_pramaan.dart';
 import '../widgets/naam_counter.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
@@ -663,10 +662,15 @@ class _MastBtn extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     scale: 0.9,
-    child: LiquidGlass(
+    child: Container(
       width: size,
       height: size,
-      radius: size / 2,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+      ),
       child: GIcon(icon, size: 20, color: GColors.goldLight),
     ),
   );
@@ -980,7 +984,29 @@ class BottomTabs extends StatelessWidget {
             BoxShadow(color: GColors.brown.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
           ],
         ),
-        child: Row(children: [for (var i = 0; i < _tabs.length; i++) Expanded(child: _tab(i))]),
+        child: LayoutBuilder(builder: (context, cons) {
+          final n = _tabs.length;
+          final selected = [for (var i = 0; i < n; i++) if (_active(i)) i].firstOrNull ?? 0;
+          final t = n <= 1 ? 0.0 : selected / (n - 1);
+          return Stack(children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOut,
+              alignment: Alignment(-1 + 2 * t, 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / n,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: GColors.pillMaroon, borderRadius: BorderRadius.circular(26)),
+                  ),
+                ),
+              ),
+            ),
+            Row(children: [for (var i = 0; i < n; i++) Expanded(child: _tab(i))]),
+          ]);
+        }),
       ),
     );
   }
@@ -1015,11 +1041,8 @@ class BottomTabs extends StatelessWidget {
           }
         },
         scale: 0.94,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(color: active ? GColors.pillMaroon : Colors.transparent, borderRadius: BorderRadius.circular(26)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

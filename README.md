@@ -54,14 +54,9 @@ See [docs/PARITY.md](docs/PARITY.md) for the full feature-parity checklist again
 
 ## Build
 
-```bash
-flutter pub get
-flutter analyze
-flutter test
-flutter build apk --release   # universal: build/app/outputs/flutter-apk/app-release.apk
-flutter build apk --release --split-per-abi --target-platform android-arm64
-                              # arm64 only: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-```
+Release builds (Android APK/AAB, Windows Setup exe, Web) are produced **only by GitHub Actions** from this one repo; do not build releases on a local machine. Locally run `flutter pub get`, `flutter analyze` and `flutter test`.
+
+See [docs/USER_APP_HANDBOOK.md](docs/USER_APP_HANDBOOK.md) for the unified Android + Windows + Web setup, data sources, the Web direct sign-in, and the current UI state.
 
 Requirements: Flutter 3.35+ (Dart ^3.9) and JDK 17. The release build is signed with the local Flutter
 debug key. No signing keys are kept in this repository. Add your own `key.properties` to sign for the Play Store.

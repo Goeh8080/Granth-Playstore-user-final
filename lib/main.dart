@@ -262,7 +262,7 @@ class _GranthAppState extends State<GranthApp> with WidgetsBindingObserver {
         // Whole-app pinch zoom like the original WebView (viewport maximum-scale=5).
         child: AppZoom(child: child!),
       ),
-      home: widget.splash
+      home: (widget.splash && !kIsWeb)
           ? AnimatedSplash(
               ready: widget.ready,
               // Restored pre-video LogoIcon / bead animation. The intro clip is no longer played.

@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,6 +10,7 @@ import '../services/device_profile.dart';
 import '../services/pdf_builder.dart' show pdfPageLabel;
 import '../services/pdf_pages.dart';
 import 'ebook_pdfjs_view.dart';
+import 'ebook_reader_web.dart';
 import 'zoom.dart' show AppZoom;
 import '../theme/ios_transitions.dart';
 /// Official eBook (com.satlokashram.ebook 1.0.3) open path: full download, then
@@ -87,6 +88,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) return; // web build: iframe reader (WebPdfReader), no pdf.js WebView, no analytics
     final id = widget.book.file.trim();
     if (id.isNotEmpty) Analytics.I.fb('pdf_open', {'granth_id': id});
     // The page zooms inside the reader itself (pdf.js re-renders at the zoom scale): the app-wide
@@ -267,6 +269,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return WebPdfReader(book: widget.book);
     final spread = _spread;
     final shown = _count == 0 ? '—' : (spread && _page + 1 < _count ? '${_page + 1}–${_page + 2}' : '${_page + 1}');
     return Scaffold(
@@ -424,7 +427,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
     final cached = PdfPages.coverFile(widget.book.file);
     final img = a != null
         ? Image.asset(a, fit: BoxFit.cover)
-        : (cached.existsSync() ? Image.file(cached, fit: BoxFit.cover) : Container(color: const Color(0xFFF5E6C8), child: const Icon(Icons.menu_book, color: _accent, size: 64)));
+        : (cached.existsSync() ? WebImage.file(cached, fit: BoxFit.cover) : Container(color: const Color(0xFFF5E6C8), child: const Icon(Icons.menu_book, color: _accent, size: 64)));
     return ClipRRect(borderRadius: const BorderRadius.horizontal(right: Radius.circular(4)), child: SizedBox(width: 220, height: 320, child: img));
   }
 
@@ -436,7 +439,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
       final area = Rect.fromLTWH(16, 48 + MediaQuery.paddingOf(context).top, box.width - 32, box.height - 48 - padV);
       Widget pageImg(int i, {Key? key}) {
         final f = _rasters[i];
-        if (f != null) return Image.file(f, key: key, fit: BoxFit.contain, gaplessPlayback: true);
+        if (f != null) return WebImage.file(f, key: key, fit: BoxFit.contain, gaplessPlayback: true);
         return ColoredBox(key: key, color: _paper, child: Center(child: Text(_inTest ? '${i + 1}' : '…', style: const TextStyle(color: _ink, fontSize: 18))));
       }
 

@@ -3,7 +3,7 @@
 /// with the app's own PDF writer. Everything stays on the phone (PDF folder → share / save).
 library;
 
-import 'dart:io';
+import '../util/io.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+import '../state/toast.dart';
 
 import '../models/models.dart';
 import '../services/api.dart';
@@ -201,6 +203,10 @@ class _MultiSheetState extends State<_MultiSheet> {
                   final order = {for (var i = 0; i < _sel.length; i++) _sel[i]: i};
                   final picked = widget.topics.where((t) => order.containsKey(t.id)).toList()..sort((a, b) => order[a.id]!.compareTo(order[b.id]!));
                   Navigator.pop(context);
+                  if (kIsWeb) {
+                    Toast.show('वेब वर्शन में PDF बनाना उपलब्ध नहीं है');
+                    return;
+                  }
                   PdfQueue.I.multiTopicPdf(picked);
                 },
               ),

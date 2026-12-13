@@ -38,6 +38,7 @@ dependencies:
   youtube_player: ^4.0.3
   # Counter tick: short preloaded click/bell (low-latency pool)
   audioplayers: ^6.8.1
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

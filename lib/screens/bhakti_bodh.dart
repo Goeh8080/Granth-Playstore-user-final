@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -190,7 +190,7 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
     } else if (a != null) {
       img = Image.asset(a, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else if (cached.existsSync()) {
-      img = Image.file(cached, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
+      img = WebImage.file(cached, fit: BoxFit.contain, alignment: Alignment.center, gaplessPlayback: true, cacheWidth: cw, filterQuality: FilterQuality.medium);
     } else {
       img = const ColoredBox(color: Color(0xFFF5E6C8), child: Center(child: GIcon('book-open', size: 28, color: GColors.maroon)));
     }

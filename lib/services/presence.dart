@@ -7,9 +7,10 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import '../util/io.dart' show Platform;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../config.dart';
@@ -45,13 +46,14 @@ class Presence with WidgetsBindingObserver {
 
   /// Drain prior heartbeats, then close the verified session before credentials vanish.
   Future<void> beforeSignOut() async {
-    if (!enabled) return;
+    if (kIsWeb || !enabled) return; // web build: no presence
     _signingOut = true;
     await _tail;
     await _send('leave');
   }
 
   void afterSignOut() {
+    if (kIsWeb) return;
     _signingOut = false;
     if (_foreground) _beat();
   }
@@ -65,7 +67,7 @@ class Presence with WidgetsBindingObserver {
 
   /// Called once after the first frame (the app is in the foreground then).
   void start() {
-    if (_started) return;
+    if (kIsWeb || _started) return; // web build: no heartbeat / presence
     _started = true;
     try {
       WidgetsBinding.instance.addObserver(this);

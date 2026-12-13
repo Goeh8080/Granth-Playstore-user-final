@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import '../util/io.dart';
 
 import '../ai/quiz_v2_flow.dart';
 

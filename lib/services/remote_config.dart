@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import '../util/io.dart' show Platform;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';

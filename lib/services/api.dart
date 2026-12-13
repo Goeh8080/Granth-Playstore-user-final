@@ -5,9 +5,16 @@ import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
 
-const kOrigin = 'https://granth-prabandhan.wnmsolutions.com';
+/// Catalog / media origin. Android / Windows talk to the PHP site directly; the web build goes
+/// through the granth-admin Worker's read-only CORS proxy (the PHP API sends no CORS headers).
+const kNativeOrigin = 'https://granth-prabandhan.wnmsolutions.com';
+const kWebOrigin = 'https://granth-admin.vedpuran8090.workers.dev/web-proxy';
+String get kOrigin => kIsWeb ? kWebOrigin : kNativeOrigin;
+
 /// Share links (Nov 2026: own domain). Old granth.grok.me links still open (router + manifest).
-const kShareBase = 'https://granthprabandhan.pages.dev/open';
+/// The web build shares its own address (e.g. https://granth.wnmsolutions.com/open?id=…).
+const kNativeShareBase = 'https://granthprabandhan.pages.dev/open';
+String get kShareBase => kIsWeb ? '${Uri.base.origin}/open' : kNativeShareBase;
 
 /// Hosts whose `/open` links the app opens (new first, old kept for links already shared).
 const kShareHosts = {'granthprabandhan.pages.dev', 'granth.grok.me'};

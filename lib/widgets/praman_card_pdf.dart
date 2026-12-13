@@ -2,7 +2,7 @@
 /// card look, its pictures decoded first) off screen, for [PdfStyle.card] pages.
 library;
 
-import 'dart:io';
+import '../util/io.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 

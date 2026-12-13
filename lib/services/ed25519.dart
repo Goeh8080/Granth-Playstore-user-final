@@ -8,82 +8,106 @@ import 'dart:typed_data';
 /// ms on a phone), done once per changed config. Not constant-time — it handles only public data.
 
 // ---------------------------------------------------------------- SHA-512
+// JS-safe: 64-bit words are BigInt, masked to 2^64. dart2js cannot represent
+// these constants as int literals.
 
-const List<int> _k = [
-  0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
-  0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118,
-  0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,
-  0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694,
-  0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
-  0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5,
-  0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4,
-  0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70,
-  0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df,
-  0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
-  0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30,
-  0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8,
-  0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8,
-  0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3,
-  0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
-  0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b,
-  0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178,
-  0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b,
-  0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c,
-  0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
+final BigInt _mask64 = (BigInt.one << 64) - BigInt.one;
+BigInt _u64(String hex) => BigInt.parse(hex, radix: 16);
+BigInt _rotr(BigInt x, int n) {
+  final u = x & _mask64;
+  return ((u >> n) | ((u << (64 - n)) & _mask64)) & _mask64;
+}
+BigInt _sum(Iterable<BigInt> xs) {
+  var t = BigInt.zero;
+  for (final x in xs) {
+    t += x;
+  }
+  return t & _mask64;
+}
+BigInt _getU64(ByteData bd, int off) {
+  final hi = bd.getUint32(off);
+  final lo = bd.getUint32(off + 4);
+  return (BigInt.from(hi) << 32) | BigInt.from(lo);
+}
+void _setU64(ByteData bd, int off, BigInt v) {
+  final u = v & _mask64;
+  bd.setUint32(off, (u >> 32).toInt());
+  bd.setUint32(off + 4, (u & BigInt.from(0xFFFFFFFF)).toInt());
+}
+
+final List<BigInt> _k = [
+  _u64('428a2f98d728ae22'), _u64('7137449123ef65cd'), _u64('b5c0fbcfec4d3b2f'), _u64('e9b5dba58189dbbc'),
+  _u64('3956c25bf348b538'), _u64('59f111f1b605d019'), _u64('923f82a4af194f9b'), _u64('ab1c5ed5da6d8118'),
+  _u64('d807aa98a3030242'), _u64('12835b0145706fbe'), _u64('243185be4ee4b28c'), _u64('550c7dc3d5ffb4e2'),
+  _u64('72be5d74f27b896f'), _u64('80deb1fe3b1696b1'), _u64('9bdc06a725c71235'), _u64('c19bf174cf692694'),
+  _u64('e49b69c19ef14ad2'), _u64('efbe4786384f25e3'), _u64('0fc19dc68b8cd5b5'), _u64('240ca1cc77ac9c65'),
+  _u64('2de92c6f592b0275'), _u64('4a7484aa6ea6e483'), _u64('5cb0a9dcbd41fbd4'), _u64('76f988da831153b5'),
+  _u64('983e5152ee66dfab'), _u64('a831c66d2db43210'), _u64('b00327c898fb213f'), _u64('bf597fc7beef0ee4'),
+  _u64('c6e00bf33da88fc2'), _u64('d5a79147930aa725'), _u64('06ca6351e003826f'), _u64('142929670a0e6e70'),
+  _u64('27b70a8546d22ffc'), _u64('2e1b21385c26c926'), _u64('4d2c6dfc5ac42aed'), _u64('53380d139d95b3df'),
+  _u64('650a73548baf63de'), _u64('766a0abb3c77b2a8'), _u64('81c2c92e47edaee6'), _u64('92722c851482353b'),
+  _u64('a2bfe8a14cf10364'), _u64('a81a664bbc423001'), _u64('c24b8b70d0f89791'), _u64('c76c51a30654be30'),
+  _u64('d192e819d6ef5218'), _u64('d69906245565a910'), _u64('f40e35855771202a'), _u64('106aa07032bbd1b8'),
+  _u64('19a4c116b8d2d0c8'), _u64('1e376c085141ab53'), _u64('2748774cdf8eeb99'), _u64('34b0bcb5e19b48a8'),
+  _u64('391c0cb3c5c95a63'), _u64('4ed8aa4ae3418acb'), _u64('5b9cca4f7763e373'), _u64('682e6ff3d6b2b8a3'),
+  _u64('748f82ee5defb2fc'), _u64('78a5636f43172f60'), _u64('84c87814a1f0ab72'), _u64('8cc702081a6439ec'),
+  _u64('90befffa23631e28'), _u64('a4506cebde82bde9'), _u64('bef9a3f7b2c67915'), _u64('c67178f2e372532b'),
+  _u64('ca273eceea26619c'), _u64('d186b8c721c0c207'), _u64('eada7dd6cde0eb1e'), _u64('f57d4f7fee6ed178'),
+  _u64('06f067aa72176fba'), _u64('0a637dc5a2c898a6'), _u64('113f9804bef90dae'), _u64('1b710b35131c471b'),
+  _u64('28db77f523047d84'), _u64('32caab7b40c72493'), _u64('3c9ebe0a15c9bebc'), _u64('431d67c49c100d4c'),
+  _u64('4cc5d4becb3e42b6'), _u64('597f299cfc657e2a'), _u64('5fcb6fab3ad6faec'), _u64('6c44198c4a475817'),
 ];
 
-int _rotr(int x, int n) => (x >>> n) | (x << (64 - n));
-
-/// SHA-512 of [data] (64 bytes). Dart's 64-bit ints wrap, which is exactly mod 2^64.
+/// SHA-512 of [data] (64 bytes). Words are BigInt, reduced mod 2^64.
 Uint8List sha512(List<int> data) {
-  final h = <int>[
-    0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
+  final h = <BigInt>[
+    _u64('6a09e667f3bcc908'), _u64('bb67ae8584caa73b'), _u64('3c6ef372fe94f82b'), _u64('a54ff53a5f1d36f1'),
+    _u64('510e527fade682d1'), _u64('9b05688c2b3e6c1f'), _u64('1f83d9abfb41bd6b'), _u64('5be0cd19137e2179'),
   ];
   final len = data.length;
   final padded = Uint8List(((len + 17 + 127) ~/ 128) * 128)..setRange(0, len, data);
   padded[len] = 0x80;
-  final bits = len * 8;
   final bd = ByteData.view(padded.buffer);
-  bd.setUint64(padded.length - 8, bits);
-  final w = List<int>.filled(80, 0);
+  _setU64(bd, padded.length - 8, BigInt.from(len) * BigInt.from(8));
+  final w = List<BigInt>.filled(80, BigInt.zero);
   for (var off = 0; off < padded.length; off += 128) {
     for (var i = 0; i < 16; i++) {
-      w[i] = bd.getUint64(off + i * 8);
+      w[i] = _getU64(bd, off + i * 8);
     }
     for (var i = 16; i < 80; i++) {
-      final s0 = _rotr(w[i - 15], 1) ^ _rotr(w[i - 15], 8) ^ (w[i - 15] >>> 7);
-      final s1 = _rotr(w[i - 2], 19) ^ _rotr(w[i - 2], 61) ^ (w[i - 2] >>> 6);
-      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+      final s0 = _rotr(w[i - 15], 1) ^ _rotr(w[i - 15], 8) ^ ((w[i - 15] & _mask64) >> 7);
+      final s1 = _rotr(w[i - 2], 19) ^ _rotr(w[i - 2], 61) ^ ((w[i - 2] & _mask64) >> 6);
+      w[i] = _sum([w[i - 16], s0, w[i - 7], s1]);
     }
     var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
     for (var i = 0; i < 80; i++) {
       final s1 = _rotr(e, 14) ^ _rotr(e, 18) ^ _rotr(e, 41);
-      final ch = (e & f) ^ (~e & g);
-      final t1 = hh + s1 + ch + _k[i] + w[i];
+      final ch = (e & f) ^ ((~e & _mask64) & g);
+      final t1 = _sum([hh, s1, ch, _k[i], w[i]]);
       final s0 = _rotr(a, 28) ^ _rotr(a, 34) ^ _rotr(a, 39);
       final maj = (a & b) ^ (a & c) ^ (b & c);
-      final t2 = s0 + maj;
+      final t2 = _sum([s0, maj]);
       hh = g;
       g = f;
       f = e;
-      e = d + t1;
+      e = _sum([d, t1]);
       d = c;
       c = b;
       b = a;
-      a = t1 + t2;
+      a = _sum([t1, t2]);
     }
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-    h[5] += f;
-    h[6] += g;
-    h[7] += hh;
+    h[0] = _sum([h[0], a]);
+    h[1] = _sum([h[1], b]);
+    h[2] = _sum([h[2], c]);
+    h[3] = _sum([h[3], d]);
+    h[4] = _sum([h[4], e]);
+    h[5] = _sum([h[5], f]);
+    h[6] = _sum([h[6], g]);
+    h[7] = _sum([h[7], hh]);
   }
   final out = ByteData(64);
   for (var i = 0; i < 8; i++) {
-    out.setUint64(i * 8, h[i]);
+    _setU64(out, i * 8, h[i]);
   }
   return out.buffer.asUint8List();
 }

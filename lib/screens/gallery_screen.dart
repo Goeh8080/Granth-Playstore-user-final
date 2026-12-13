@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -197,7 +197,7 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
         borderRadius: BorderRadius.circular(8),
         child: ValueListenableBuilder<bool>(
           valueListenable: AppZoom.magnified,
-          builder: (_, zoomed, _) => Image.file(File(e.filePath), width: double.infinity, fit: BoxFit.fitWidth, cacheWidth: zoomed ? null : displayDecodeWidth(context, MediaQuery.sizeOf(context).width),
+          builder: (_, zoomed, _) => WebImage.file(File(e.filePath), width: double.infinity, fit: BoxFit.fitWidth, cacheWidth: zoomed ? null : displayDecodeWidth(context, MediaQuery.sizeOf(context).width),
             filterQuality: FilterQuality.high, errorBuilder: (_, _, _) => const Skeleton())),
       );
     } else {
@@ -298,7 +298,7 @@ class _GalleryViewer extends StatelessWidget {
                     height: h,
                     child: ZoomStage(
                       child: Center(
-                        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(d.filePath), fit: BoxFit.contain, filterQuality: FilterQuality.high)),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: WebImage.file(File(d.filePath), fit: BoxFit.contain, filterQuality: FilterQuality.high)),
                       ),
                     ),
                   ),

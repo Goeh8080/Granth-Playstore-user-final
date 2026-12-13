@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,7 +73,7 @@ class _PdfCoverThumbState extends State<PdfCoverThumb> {
     final preview = _existingPreview;
     final url = _coverUrl;
     if (preview != null) {
-      child = Image.file(File(preview), fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _fallback());
+      child = WebImage.file(File(preview), fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _fallback());
     } else if (url != null) {
       child = Image.network(url, fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _localOrFallback());
     } else {
@@ -91,7 +91,7 @@ class _PdfCoverThumbState extends State<PdfCoverThumb> {
   Widget _localOrFallback() {
     final f = _pageOne;
     if (f != null && f.existsSync()) {
-      return Image.file(f, fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _fallback());
+      return WebImage.file(f, fit: BoxFit.contain, alignment: Alignment.center, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => _fallback());
     }
     return _fallback();
   }

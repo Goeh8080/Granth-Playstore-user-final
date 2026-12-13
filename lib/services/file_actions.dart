@@ -1,6 +1,7 @@
-import 'dart:io';
+import '../util/io.dart';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -111,6 +112,7 @@ class FileActions {
 
   /// Same as [exportToDevice]; returns where the copy went (MediaStore URI or path), or null.
   static Future<String?> exportToDeviceUri(String sourcePath, String name) async {
+    if (kIsWeb) return null; // web build: nothing is saved to the device
     final File local;
     try {
       local = await ensureLocal(sourcePath, name);
@@ -125,6 +127,7 @@ class FileActions {
 
   /// `Ce()` — open a PDF with the system viewer.
   static Future<bool> open(String sourcePath, String name) async {
+    if (kIsWeb) return false; // web build: PDFs open from the network instead
     final local = await ensureLocal(sourcePath, name);
     final r = await OpenFilex.open(local.path, type: mimeOf(name));
     return r.type == ResultType.done;
@@ -132,6 +135,7 @@ class FileActions {
 
   /// `Se()` — share a saved file.
   static Future<void> shareFile(String sourcePath, String name) async {
+    if (kIsWeb) return;
     final local = await ensureLocal(sourcePath, name);
     await SharePlus.instance.share(ShareParams(files: [XFile(local.path, mimeType: mimeOf(name), name: safeName(name))], title: name));
   }

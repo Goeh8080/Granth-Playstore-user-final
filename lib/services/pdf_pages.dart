@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'device_profile.dart';
 import 'native_bridge.dart';

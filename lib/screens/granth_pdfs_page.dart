@@ -1,6 +1,7 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/admin_media.dart';
@@ -71,6 +72,18 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> with LivePanel {
   Future<void> _open(GranthPdfCfg g) async {
     if (_progress.containsKey(g.id)) return;
     final fileName = _fileName(g);
+    if (kIsWeb) {
+      // Web: the PDF opens straight from the network in the in-page reader (nothing downloaded).
+      await Navigator.of(context).push(granthRoute(
+        builder: (_) => EbookReaderPage(
+          key: ValueKey('ebook-reader-$fileName'),
+          book: GurujiBook(g.title, fileName, remoteUrl: g.url, coverUrl: g.cover.isEmpty ? null : g.cover),
+          pdfPath: '',
+          playOpen: false,
+        ),
+      ));
+      return;
+    }
     final f = File('${Store.I.root.path}/ebooks/granth-pdfs/$fileName');
     if (!f.existsSync()) {
       final token = CancelToken();

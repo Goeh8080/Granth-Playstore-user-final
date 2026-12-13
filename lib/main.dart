@@ -42,10 +42,13 @@ void main() {
       Future<void> boot = Future<void>.value();
       // Every init step is guarded: an exception or a hang here must never stop runApp,
       // otherwise the phone stays on the native launch screen forever.
-      try {
-        await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).timeout(const Duration(seconds: 2));
-      } catch (e) {
-        log('init: orientation: $e');
+      // Phones only: a browser window keeps its own shape (and the call would just wait on web).
+      if (!kIsWeb) {
+        try {
+          await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).timeout(const Duration(seconds: 2));
+        } catch (e) {
+          log('init: orientation: $e');
+        }
       }
       try {
         await Store.I.init().timeout(const Duration(seconds: 6));
@@ -88,15 +91,19 @@ void main() {
         log('init: boot: $e');
       }
       // Firebase (analytics, crashlytics, optional login, push topics): never blocks the app.
+      // Web build: Firebase Auth (Google popup login) only; Analytics / EventLog are no-ops there.
       Analytics.I.named('app_open'); // CONTRACT §6.2: once per cold start, to /events and, once Firebase is up, as the optional GA4 app_open
       unawaited(FirebaseBridge.I.init().then((_) => Analytics.forward?.call('app_open', const {})).catchError((Object e) => log('init: firebase: $e')));
       runApp(GranthApp(ready: boot));
       RemoteConfig.I.booted = true; // a config file read after its 2 s boot slot redraws the grids
       // Anonymous usage counts start after the first frame; they never delay the app.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Analytics.I.start();
-        Presence.I.start(); // CONTRACT §19.1 live presence
-      });
+      // Web build: no usage counts and no presence heartbeat at all.
+      if (!kIsWeb) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Analytics.I.start();
+          Presence.I.start(); // CONTRACT §19.1 live presence
+        });
+      }
     },
     (error, stack) {
       log('Uncaught: $error\n$stack');
@@ -171,13 +178,15 @@ class _GranthAppState extends State<GranthApp> with WidgetsBindingObserver {
   /// 5 s de-dup drops the copy app_links also replays on its stream.
   void _listenLinks() {
     try {
-      final stream = widget.linkStream ?? AppLinks().uriLinkStream;
-      _links = stream.listen(_safeOpen, onError: (_) {});
+      // Web build: links arrive as the page address itself (Uri.base, below); no app_links stream.
+      final stream = widget.linkStream ?? (kIsWeb ? null : AppLinks().uriLinkStream);
+      if (stream != null) _links = stream.listen(_safeOpen, onError: (_) {});
     } catch (e) {
       log('links: stream: $e');
     }
     try {
-      final first = widget.initialLink ?? AppLinks().getInitialLink();
+      // Web: /open?id= · /open?topic= · /open?granth= · /open#/<route> of this page's own address.
+      final first = widget.initialLink ?? (kIsWeb ? Future<Uri?>.value(Uri.base) : AppLinks().getInitialLink());
       first
           .then((u) {
             if (u != null) _safeOpen(u);

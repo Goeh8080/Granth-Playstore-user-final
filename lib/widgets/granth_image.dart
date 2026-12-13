@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -132,7 +132,7 @@ class _GranthImageState extends State<GranthImage> {
     } else {
       img = ValueListenableBuilder<bool>(
         valueListenable: AppZoom.magnified,
-        builder: (context, zoomed, _) => Image.file(
+        builder: (context, zoomed, _) => WebImage.file(
         _file!,
         width: thumb ? 52 : double.infinity,
         height: thumb ? 52 : null,

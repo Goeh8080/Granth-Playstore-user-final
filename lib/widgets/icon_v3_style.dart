@@ -14,7 +14,7 @@
 // one AnimationController per icon only while it is on, and never runs when the platform
 // asks for reduced motion (`MediaQuery.disableAnimations`) or inside a muted [TickerMode].
 import 'dart:collection';
-import 'dart:io' show Platform;
+import '../util/io.dart' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 

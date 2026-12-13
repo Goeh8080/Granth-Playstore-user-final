@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:youtube_player/youtube_player.dart';
 
 import '../services/api.dart';
+import 'web_frame.dart';
 import '../services/file_actions.dart';
 import '../theme/colors.dart';
 import 'common.dart';
@@ -38,7 +39,7 @@ class _YoutubePlayerBoxState extends State<YoutubePlayerBox> {
   @override
   void initState() {
     super.initState();
-    if (_inTest) return;
+    if (_inTest || kIsWeb) return; // web build: privacy-enhanced iframe embed instead
     _open();
   }
 
@@ -71,7 +72,7 @@ class _YoutubePlayerBoxState extends State<YoutubePlayerBox> {
   @override
   void didUpdateWidget(YoutubePlayerBox old) {
     super.didUpdateWidget(old);
-    if (_inTest) return;
+    if (_inTest || kIsWeb) return;
     if (old.videoId != widget.videoId || old.start != widget.start) {
       _blocked = false;
       _open();
@@ -87,8 +88,29 @@ class _YoutubePlayerBoxState extends State<YoutubePlayerBox> {
 
   Future<void> _openExternal() => FileActions.openUrl(_watch);
 
+  /// Web build: youtube-nocookie.com embed in an iframe, plus an "open on YouTube" link.
+  Widget _webEmbed() {
+    final v = widget.videoId, st = widget.start;
+    final embed = 'https://www.youtube-nocookie.com/embed/$v?hl=hi&playsinline=1&rel=0${st > 0 ? '&start=$st' : ''}${widget.autoPlay ? '&autoplay=1' : ''}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: AspectRatio(aspectRatio: 16 / 9, child: WebFrame(url: embed, viewType: 'yt-$v-$st')),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          key: ValueKey('yt-open-$v'),
+          onPressed: _openExternal,
+          child: Text('YouTube में खोलें', style: GText.sans(size: 12, color: GColors.muted)),
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _webEmbed();
     final player = _inTest || _c == null
         ? ColoredBox(
             color: const Color(0xFF111111),

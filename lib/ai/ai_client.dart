@@ -6,6 +6,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart' as dio;
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../config.dart';
 import '../services/analytics.dart';
 import '../services/firebase_bridge.dart';
@@ -445,6 +448,7 @@ class AiClient {
   }
 
   Future<AiAnswer> _once(String body) async {
+    if (kIsWeb) return _onceWeb(body);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       return await _send(client, body).timeout(timeout);
@@ -458,6 +462,24 @@ class AiClient {
       throw AiException(AiFailure.unavailable, _messageFor(AiFailure.unavailable));
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// Web build: the browser has no dart:io HttpClient, so the same request goes through Dio.
+  Future<AiAnswer> _onceWeb(String body) async {
+    final d = dio.Dio(dio.BaseOptions(connectTimeout: const Duration(seconds: 15), validateStatus: (_) => true, responseType: dio.ResponseType.plain));
+    try {
+      final res = await d
+          .post<String>('$endpoint/ask', data: body, options: dio.Options(contentType: 'application/json; charset=utf-8', headers: {'X-Granth-Client': header, 'Accept': 'application/json'}))
+          .timeout(timeout);
+      return parseAskResponse(res.statusCode ?? 0, res.data ?? '');
+    } on TimeoutException {
+      throw AiException(AiFailure.timeout, _messageFor(AiFailure.timeout));
+    } on dio.DioException catch (e) {
+      if (e.type == dio.DioExceptionType.connectionTimeout || e.type == dio.DioExceptionType.receiveTimeout) throw AiException(AiFailure.timeout, _messageFor(AiFailure.timeout));
+      throw AiException(AiFailure.offline, _messageFor(AiFailure.offline));
+    } finally {
+      d.close(force: true);
     }
   }
 

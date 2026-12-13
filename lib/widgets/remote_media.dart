@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:path_provider/path_provider.dart';
+import '../util/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../state/ui_prefs.dart';
@@ -39,15 +38,18 @@ class MediaCache {
 
   /// Stable file name for [url] (FNV-1a 64 of the URL + its extension).
   static String keyFor(String url) {
-    var h = 0xcbf29ce484222325;
+    // BigInt (not 64-bit int literals) so dart2js compiles it; same result on every platform.
+    var h = BigInt.parse('cbf29ce484222325', radix: 16);
+    final prime = BigInt.parse('100000001b3', radix: 16);
+    final mask = (BigInt.one << 64) - BigInt.one;
     for (final b in utf8.encode(url)) {
-      h ^= b;
-      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+      h ^= BigInt.from(b);
+      h = (h * prime) & mask;
     }
     final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
     final dot = path.lastIndexOf('.');
     final ext = dot >= 0 && path.length - dot <= 5 ? path.substring(dot) : '';
-    return '${h.toUnsigned(64).toRadixString(16)}$ext';
+    return '${h.toRadixString(16)}$ext';
   }
 
   /// Tests / local renders: treat [f] as the downloaded copy of [url].
@@ -232,7 +234,7 @@ class _LoopVideoState extends State<LoopVideo> with WidgetsBindingObserver {
         _release();
         return;
       }
-      c = f != null ? VideoPlayerController.file(f, videoPlayerOptions: opts) : VideoPlayerController.networkUrl(Uri.parse(src), videoPlayerOptions: opts);
+      c = (f != null ? fileVideo(f, opts) : null) ?? VideoPlayerController.networkUrl(Uri.parse(src), videoPlayerOptions: opts);
     } else {
       c = VideoPlayerController.asset(src, videoPlayerOptions: opts);
     }
@@ -442,8 +444,8 @@ class _NetImageState extends State<_NetImage> {
     final f = _f;
     if (f == null) return widget.fallback;
     final Widget pic = f.path.endsWith('.svg')
-        ? SvgPicture.file(f, width: s, height: s, fit: BoxFit.contain, placeholderBuilder: (_) => widget.fallback)
-        : Image.file(
+        ? WebImage.svg(f, width: s, height: s, fit: BoxFit.contain, placeholderBuilder: (_) => widget.fallback)
+        : WebImage.file(
             f,
             width: s,
             height: s,

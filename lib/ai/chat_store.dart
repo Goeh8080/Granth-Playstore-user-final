@@ -5,7 +5,7 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
+import '../util/io.dart';
 
 import '../services/storage.dart';
 import 'ai_client.dart' show AiCorrection, AiRef, BookSource, parseRefs, parseSources, QuizResult, QuizQuestion;

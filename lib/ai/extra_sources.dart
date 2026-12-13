@@ -8,7 +8,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import '../util/io.dart' show Platform;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';

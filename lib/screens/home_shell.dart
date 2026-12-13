@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'bhakti_bodh.dart';
 import 'granth_pdfs_page.dart';
@@ -834,7 +835,8 @@ class _NavMenu extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: RemoteConfig.I,
     builder: (context, _) {
-      const items = _items;
+      // Web build: no Photo Highlighter (it needs the phone's local server / WebView).
+      final items = kIsWeb ? _items.where((it) => it.$1 != 'highlighter').toList() : _items;
       return AnimatedSize(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
@@ -885,7 +887,7 @@ class _NavMenu extends StatelessWidget {
             YoutubePramaanPage.open(context);
             return;
           }
-          HighlighterLauncher.open(context);
+          if (!kIsWeb) HighlighterLauncher.open(context);
         },
         scale: 0.98,
         child: Stack(

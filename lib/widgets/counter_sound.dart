@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import '../util/io.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';

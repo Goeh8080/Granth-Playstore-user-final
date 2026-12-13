@@ -295,8 +295,14 @@ class AppNav extends ChangeNotifier {
 
 /// Deep link → hash (`granth://open?topic=…`, `https://granthprabandhan.pages.dev/open?id=…`;
 /// old `https://granth.grok.me/open?…` links keep working).
+/// Web build: the app may be served from any host (Firebase Hosting, granth.wnmsolutions.com …),
+/// so /open and /open/… links of any host open (query or #/route).
+bool _isOpenPath(Uri u) => u.path == '/open' || u.path.startsWith('/open/');
+
 String? hashFromLink(Uri u) {
-  final ok = (u.scheme == 'granth') || ((u.scheme == 'https' || u.scheme == 'http') && kShareHosts.contains(u.host) && u.path.startsWith('/open'));
+  final web = kIsWeb;
+  final ok = (u.scheme == 'granth') ||
+      ((u.scheme == 'https' || u.scheme == 'http') && (web ? _isOpenPath(u) || kShareHosts.contains(u.host) && u.path.startsWith('/open') : kShareHosts.contains(u.host) && u.path.startsWith('/open')));
   if (!ok) return null;
   final q = u.queryParameters;
   if ((q['topic'] ?? '').isNotEmpty) return '#/pramans?topic=${q['topic']}';

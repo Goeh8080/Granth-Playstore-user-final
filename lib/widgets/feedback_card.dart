@@ -1,4 +1,4 @@
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,7 +202,7 @@ class _FeedbackDashCardState extends State<FeedbackDashCard> {
                   padding: const EdgeInsets.only(top: 10),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.file(_image!, key: const ValueKey('feedback-preview'), height: 120, fit: BoxFit.cover, cacheWidth: 360, cacheHeight: 240, filterQuality: FilterQuality.medium),
+                    child: WebImage.file(_image!, key: const ValueKey('feedback-preview'), height: 120, fit: BoxFit.cover, cacheWidth: 360, cacheHeight: 240, filterQuality: FilterQuality.medium),
                   ),
                 ),
               if (_imageError != null)

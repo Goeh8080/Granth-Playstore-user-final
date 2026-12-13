@@ -5,7 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import '../util/io.dart';
 
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -33,6 +33,15 @@ const String kGoogleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID',
 /// attempt is cancelled, partial Google/Firebase state is cleared, and the user can retry.
 const Duration kSignInTimeout = Duration(seconds: 10);
 const String kSignInFailed = 'Sign-in failed, try again';
+
+/// Web build only: the Firebase web app config, injected at build time with --dart-define
+/// (GitHub Actions secrets). Android reads google-services.json instead; nothing is committed.
+const String kFbApiKey = String.fromEnvironment('FIREBASE_API_KEY');
+const String kFbAuthDomain = String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
+const String kFbProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'granth-management');
+const String kFbStorageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+const String kFbSenderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+const String kFbAppId = String.fromEnvironment('FIREBASE_APP_ID');
 
 /// FCM topics (provisional until CONTRACT.md names them; see round14_backend_needs.md).
 /// CONTRACT §6.3 FCM topics. `all` is always on (unless `flags.notifications_enabled` is false).
@@ -93,6 +102,7 @@ class FirebaseBridge extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    if (kIsWeb) return _initWeb();
     if (!_supported || ready) return;
     try {
       await Firebase.initializeApp().timeout(const Duration(seconds: 4));
@@ -142,7 +152,7 @@ class FirebaseBridge extends ChangeNotifier {
 
   /// Records a non-fatal error (no-op without Firebase).
   void recordError(Object e, StackTrace? st) {
-    if (!ready) return;
+    if (kIsWeb || !ready) return; // no crash reporting on web
     try {
       FirebaseCrashlytics.instance.recordError(e, st);
     } catch (_) {}
@@ -194,6 +204,7 @@ class FirebaseBridge extends ChangeNotifier {
   int _gen = 0;
 
   Future<String?> signIn() async {
+    if (kIsWeb) return _signInWeb();
     if (busy) return null;
     final gen = ++_gen;
     final hadAccount = signedIn;
@@ -373,7 +384,8 @@ class FirebaseBridge extends ChangeNotifier {
     notifyListeners();
   }
 
-    Future<void> signOut() async {
+  Future<void> signOut() async {
+    if (kIsWeb) return _signOutWeb();
     _gen++; // an in-flight sign-in result is dropped
     await Presence.I.beforeSignOut();
     Future<bool> step(String name, Future<void> Function() real) async {
@@ -435,6 +447,7 @@ class FirebaseBridge extends ChangeNotifier {
   /// (backend not live) show "अभी उपलब्ध नहीं है।" and change nothing locally.
   /// Returns null on success, or a Hindi error.
   Future<String?> deleteAccount() async {
+    if (kIsWeb) return _deleteAccountWeb();
     if (debugDeleteStep == null && !ready) return 'खाता अभी हटाया नहीं जा सकता (Firebase चालू नहीं)।';
     final deletingUid = uid;
     _gen++;
@@ -570,7 +583,7 @@ class FirebaseBridge extends ChangeNotifier {
     on ? s.add(t) : s.remove(t);
     await Store.I.setString(kPush, jsonEncode(s.toList()..sort()));
     notifyListeners();
-    if (!ready || !RemoteConfig.I.notificationsEnabled) return;
+    if (kIsWeb || !ready || !RemoteConfig.I.notificationsEnabled) return; // web: a setting only, no push
     try {
       if (on) {
         await FirebaseMessaging.instance.requestPermission();
@@ -588,7 +601,7 @@ class FirebaseBridge extends ChangeNotifier {
   /// Subscribes to the chosen topics, or unsubscribes from every topic when
   /// `flags.notifications_enabled === false` (CONTRACT §6.1). Re-run on config change.
   Future<void> syncTopics() async {
-    if (!ready) return;
+    if (kIsWeb || !ready) return;
     final on = RemoteConfig.I.notificationsEnabled;
     _pushOn = on;
     try {
@@ -635,6 +648,117 @@ class FirebaseBridge extends ChangeNotifier {
       if (first != null) _openMessage(first);
     } catch (e) {
       log('fcm: init: $e');
+    }
+  }
+
+  // ------------------------------------------------------------------ web build
+  // Firebase Auth only (Google sign-in with the web popup). No Analytics, no Crashlytics, no
+  // push, no presence, no device key.
+
+  Future<void> _initWeb() async {
+    if (ready) return;
+    if (kFbApiKey.isEmpty || kFbAppId.isEmpty) {
+      log('firebase: web config missing (build without --dart-define values)');
+      return;
+    }
+    try {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: kFbApiKey,
+          appId: kFbAppId,
+          messagingSenderId: kFbSenderId,
+          projectId: kFbProjectId,
+          authDomain: kFbAuthDomain,
+          storageBucket: kFbStorageBucket,
+        ),
+      ).timeout(const Duration(seconds: 8));
+      ready = true;
+    } catch (e) {
+      log('firebase: init: $e');
+      return;
+    }
+    try {
+      // The signed-in Firebase user wins over the cached copy.
+      final u = await FirebaseAuth.instance.authStateChanges().first.timeout(const Duration(seconds: 4));
+      if (u == null && _account != null) await _setAccount(null);
+      if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// Google sign-in through the Firebase web popup. Returns null on success, or a Hindi message.
+  Future<String?> _signInWeb() async {
+    if (busy) return null;
+    busy = true;
+    error = null;
+    _stage('Google से जुड़ रहे हैं…');
+    try {
+      if (!ready) await _initWeb();
+      if (!ready) return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
+      final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
+      final cred = await FirebaseAuth.instance.signInWithPopup(provider);
+      final u = cred.user;
+      if (u == null) return error = kSignInFailed;
+      await _setAccount(AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? ''));
+      return null;
+    } on FirebaseAuthException catch (e) {
+      log('firebase auth sign-in failed: ${e.code}');
+      if (e.code == 'popup-closed-by-user' || e.code == 'cancelled-popup-request') return error = 'लॉगिन रद्द हो गया।';
+      if (e.code == 'popup-blocked') return error = 'ब्राउज़र ने popup रोक दिया है — popup की अनुमति दें और दोबारा कोशिश करें।';
+      if (e.code == 'unauthorized-domain') return error = 'यह वेबसाइट अभी Firebase में जोड़ी नहीं गई है (Authorized domains)।';
+      return error = 'लॉगिन नहीं हो सका (${e.code})। कृपया दोबारा प्रयास करें।';
+    } catch (e) {
+      log('sign-in failed: $e');
+      return error = 'Google लॉगिन नहीं हो सका। कृपया दोबारा प्रयास करें।';
+    } finally {
+      busy = false;
+      stage = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _signOutWeb() async {
+    try {
+      if (ready) await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      log('sign-out: $e');
+    }
+    busy = false;
+    error = null;
+    stage = null;
+    await Store.I.remove(Store.kLoginSeen);
+    await _setAccount(null);
+  }
+
+  /// Web account deletion: POST /account/delete to the Worker with a fresh Firebase id token.
+  Future<String?> _deleteAccountWeb() async {
+    if (!ready) return 'खाता अभी हटाया नहीं जा सकता (Firebase चालू नहीं)।';
+    final deletingUid = uid;
+    busy = true;
+    error = null;
+    _stage('खाता हटाया जा रहा है…');
+    try {
+      final tok = await FirebaseAuth.instance.currentUser?.getIdToken(true);
+      final r = await SupportService.I.deleteAccountData(tok, appInstanceId: null);
+      if (r.status != 200) {
+        log('account delete: server ${r.status} ${r.code}');
+        return error = SupportService.deleteErrorText(r.status, r.code, dataDeleted: r.dataDeleted);
+      }
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (_) {}
+      await Analytics.I.rotateInstallId();
+      await LocalDataWipe.afterAccountDelete(uid: deletingUid);
+      await Store.I.remove(Store.kLoginSeen);
+      await _setAccount(null);
+      return null;
+    } catch (e) {
+      log('account delete failed: $e');
+      return error = 'खाता हटाया नहीं जा सका। कृपया फिर कोशिश करें।';
+    } finally {
+      busy = false;
+      stage = null;
+      notifyListeners();
     }
   }
 

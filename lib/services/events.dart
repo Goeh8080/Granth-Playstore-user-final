@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'storage.dart';
 
 /// Local-only usage log (`ct()` in the web bundle). Nothing is uploaded; capped at 4000 rows.
@@ -24,7 +26,7 @@ class EventLog {
   }
 
   void log(String type, [String entityId = '', String label = '']) {
-    if (!_types.contains(type) || !Store.I.ready) return;
+    if (kIsWeb || !_types.contains(type) || !Store.I.ready) return; // web build: no usage log
     _queue = _queue.then((_) async {
       try {
         _rows ??= ((await Store.I.readJson('events.json')) as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? [];

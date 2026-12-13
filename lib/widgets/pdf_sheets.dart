@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -78,6 +79,11 @@ void _run(PdfRequest r, PdfStyle s) {
 /// CP4 (Goutam): the 3rd option is now "विषय सूची PDF" (contents list only) for granth and
 /// topic PDFs; "ग्रंथ कार्ड PDF" is no longer offered.
 Future<void> askPdf(BuildContext context, PdfRequest req, {GlobalKey? cardKey}) async {
+  if (kIsWeb) {
+    // Web build: nothing is generated or saved. PDFs of the granths open from the network.
+    Toast.show('वेब वर्शन में PDF बनाना उपलब्ध नहीं है — ग्रंथों की PDF खोली जा सकती है');
+    return;
+  }
   final listPdf = req is GranthPdfRequest || req is MultiGranthPdfRequest || req is TopicPdfRequest;
   final choice = await showPop<Object>(context, (ctx) => _StyleSheet(initial: UiPrefs.I.pdfStyle, toc: listPdf));
   if (choice == 'toc' && listPdf) {
@@ -604,6 +610,10 @@ typedef SettingsFolder = ({String id, String title, String sub, String icon, Ton
 /// Settings → डिस्प्ले → अक्षर का आकार steps (factor on the phone's size, capped at 1.3).
 const textSizeOptions = [('small', 'छोटा'), ('normal', 'सामान्य'), ('large', 'बड़ा'), ('xlarge', 'बहुत बड़ा')];
 
+/// Settings folders that only make sense on a phone (offline sync, downloads / storage, push);
+/// hidden in the web build.
+const kNativeOnlySettings = {'sync', 'downloads', 'notify'};
+
 const settingsFolders = <SettingsFolder>[
   (id: 'display', title: 'डिस्प्ले', sub: 'PDF स्टाइल, लेआउट, अक्षर का आकार, टैब पट्टी, एनिमेशन', icon: 'layout-grid', tone: Tone.saffron),
   (id: 'sync', title: 'सिंक / ऑफ़लाइन', sub: 'ऑफ़लाइन स्थिति, आख़िरी सिंक, सिंक बटन', icon: 'refresh-cw', tone: Tone.saffron),
@@ -639,9 +649,9 @@ class SettingsFolders extends StatelessWidget {
           children: [
             SheetHead(title: 'सेटिंग', onBack: AppNav.I.back, direct: true),
             const SizedBox(height: 10),
-            const OfflineSettingsCard(),
+            if (!kIsWeb) const OfflineSettingsCard(),
             for (final f in settingsFolders)
-              if (f.id != 'support' || RemoteConfig.I.supportEnabled)
+              if ((f.id != 'support' || RemoteConfig.I.supportEnabled) && !(kIsWeb && kNativeOnlySettings.contains(f.id)))
                 SettingsTile(
                   key: ValueKey('set-folder-${f.id}'),
                   icon: f.icon,

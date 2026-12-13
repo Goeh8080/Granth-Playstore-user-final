@@ -17,6 +17,7 @@ import 'ai_client.dart';
 import 'cannot_answer.dart';
 import 'sanitize.dart';
 import 'chat_store.dart';
+import 'chat_actions.dart';
 import 'extra_sources.dart';
 import 'retriever.dart';
 import 'quiz_recent.dart';
@@ -269,8 +270,32 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
     Analytics.I.aiAsked();
     await _persist(c);
+    // Dec 13 (AI-1 / AI-2 / AI-5): "गीता की PDF दो", "गीता कहाँ है खोल दो" — answered by the app
+    // itself with buttons (Highlight / Original PDF, खोलें), instantly and offline too.
+    final local = localReplyFor(q, c);
+    if (local != null) {
+      c.messages.add(ChatMsg(role: 'assistant', text: local.text, actions: local.actions, at: DateTime.now().millisecondsSinceEpoch));
+      c.updated = DateTime.now().millisecondsSinceEpoch;
+      sending = false;
+      tick++;
+      notifyListeners();
+      await _persist(c);
+      return true;
+    }
     await _ask(c);
     return true;
+  }
+
+  /// The app's own answer (null = ask the AI). Never throws.
+  LocalReply? localReplyFor(String q, Conversation c) {
+    try {
+      final before = c.messages.length >= 2 ? c.messages.sublist(0, c.messages.length - 1) : const <ChatMsg>[];
+      final last = before.where((m) => m.role == 'assistant').lastOrNull;
+      final s = CatalogStore.I;
+      return LocalIntents.reply(q, granths: s.granths, topics: s.topics, pramans: s.pramans, lastActions: last == null || before.last != last ? const [] : last.actions);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// "फिर कोशिश करें": asks the last question again.

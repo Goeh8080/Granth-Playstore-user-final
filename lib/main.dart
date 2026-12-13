@@ -77,7 +77,8 @@ void main() {
         AppNav.onEnterAi = () => ChatController.I.enterFresh();
         AppUpdate.I.attach(appNavigatorKey); // t306: admin update alert (optional config key)
         SupportService.uidOf = () => FirebaseBridge.I.uid;
-        AppNav.I.restore();
+        AppNav.I.startAtDashboard(); // t698u: every launch opens on the Dashboard (deep links still route)
+        ChatController.I.newChat(); // t698u: Tatv AI starts on a new empty chat; old chats stay in History
       } catch (e) {
         log('init: restore: $e');
       }
@@ -93,17 +94,26 @@ void main() {
       // Firebase (analytics, crashlytics, optional login, push topics): never blocks the app.
       // Web build: Firebase Auth (Google popup login) only; Analytics / EventLog are no-ops there.
       Analytics.I.named('app_open'); // CONTRACT §6.2: once per cold start, to /events and, once Firebase is up, as the optional GA4 app_open
-      unawaited(FirebaseBridge.I.init().then((_) => Analytics.forward?.call('app_open', const {})).catchError((Object e) => log('init: firebase: $e')));
+      // Web: Firebase must be up BEFORE the first frame. The Google popup has to open in the same
+      // click (no await before signInWithPopup), so an uninitialised app on the first tap was the
+      // "first sign-in fails, second works" bug. initializeApp on web takes well under 100 ms.
+      if (kIsWeb) {
+        try {
+          await FirebaseBridge.I.init().timeout(const Duration(seconds: 3));
+        } catch (e) {
+          log('init: firebase: $e');
+        }
+      } else {
+        unawaited(FirebaseBridge.I.init().then((_) => Analytics.forward?.call('app_open', const {})).catchError((Object e) => log('init: firebase: $e')));
+      }
       runApp(GranthApp(ready: boot));
       RemoteConfig.I.booted = true; // a config file read after its 2 s boot slot redraws the grids
       // Anonymous usage counts start after the first frame; they never delay the app.
-      // Web build: no usage counts and no presence heartbeat at all.
-      if (!kIsWeb) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          Analytics.I.start();
-          Presence.I.start(); // CONTRACT §19.1 live presence
-        });
-      }
+      // Dec 13: web counts usage and sends presence too (platform: web, same admin panel).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Analytics.I.start();
+        Presence.I.start(); // CONTRACT §19.1 live presence
+      });
     },
     (error, stack) {
       log('Uncaught: $error\n$stack');

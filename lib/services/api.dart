@@ -13,11 +13,20 @@ String get kOrigin => kIsWeb ? kWebOrigin : kNativeOrigin;
 
 /// Share links (Nov 2026: own domain). Old granth.grok.me links still open (router + manifest).
 /// The web build shares its own address (e.g. https://granth.wnmsolutions.com/open?id=…).
-const kNativeShareBase = 'https://granthprabandhan.pages.dev/open';
-String get kShareBase => kIsWeb ? '${Uri.base.origin}/open' : kNativeShareBase;
+///
+/// Dec 13: one link for Android and web: `https://granth.wnmsolutions.com/open?…`. With the app
+/// installed Android opens it in the app (verified App Link, web/.well-known/assetlinks.json);
+/// otherwise it opens the web app at the same Topic / Granth / Pramaan.
+const kShareDomain = 'granth.wnmsolutions.com';
+const kWebShareBase = 'https://$kShareDomain/open';
+const kNativeShareBase = 'https://$kShareDomain/open';
+String get kShareBase => kIsWeb ? webShareBase(Uri.base) : kNativeShareBase;
+
+/// The web build shares its own address (granth.wnmsolutions.com, granth-management.web.app …).
+String webShareBase(Uri base) => (base.scheme == 'https' || base.scheme == 'http') && base.host.isNotEmpty ? '${base.origin}/open' : kWebShareBase;
 
 /// Hosts whose `/open` links the app opens (new first, old kept for links already shared).
-const kShareHosts = {'granthprabandhan.pages.dev', 'granth.grok.me'};
+const kShareHosts = {kShareDomain, 'granthprabandhan.pages.dev', 'granth.grok.me'};
 
 /// Store page of this app (Settings → ऐप शेयर करें).
 /// Android application id (t305 rename; was com.wnm.granthprabandhan).

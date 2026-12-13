@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import '../ai/chat_controller.dart';
 import '../config.dart';
 import 'analytics.dart';
+import 'firebase_bridge.dart';
 import 'native_bridge.dart';
 import 'storage.dart';
 
@@ -40,8 +41,8 @@ class AskOutcome {
   bool get canRetry => result == AskResult.offline || result == AskResult.unavailable || result == AskResult.rateLimited;
 }
 
-const _msgSent = 'आपका प्रश्न admin को भेज दिया गया है। उत्तर आते ही वह यहीं इस चैट में दिखेगा, और सूचना भी आएगी।';
-const _msgDup = 'यह प्रश्न admin को पहले ही भेजा जा चुका है। उत्तर आते ही वह यहीं दिखेगा।';
+const _msgSent = 'आपका प्रश्न एडमिन को भेज दिया गया है! जवाब आते ही आपको सूचना मिल जाएगी।';
+const _msgDup = 'आपका प्रश्न एडमिन को पहले ही भेज दिया गया है! जवाब आते ही आपको सूचना मिल जाएगी।';
 const _msgDaily = 'आज आप $kDailyQuestions प्रश्न भेज चुके हैं। कृपया कल फिर भेजिए।';
 const _msgRate = 'अभी admin तक प्रश्न नहीं पहुँच पाया — कुछ देर बाद फिर कोशिश कीजिए। (आज की सीमा पूरी हो चुकी हो सकती है।)';
 const _msgOffline = 'इंटरनेट नहीं मिला, इसलिए प्रश्न नहीं भेजा जा सका। नेट चालू करके फिर कोशिश कीजिए।';
@@ -61,13 +62,13 @@ class AdminAnswer {
 
   static AdminAnswer? fromJson(Object? j) {
     if (j is! Map) return null;
-    final id = j['id'], a = j['answer'];
+    final id = j['id'], a = j['answer'] ?? j['reply'] ?? j['admin_answer'];
     if (id is! int || id <= 0 || a is! String || a.trim().isEmpty) return null;
     return AdminAnswer(
       id: id,
       question: j['question'] is String ? (j['question'] as String).trim() : '',
       answer: a.trim(),
-      answeredAt: j['answered_at'] is int ? j['answered_at'] as int : 0,
+      answeredAt: j['answered_at'] is int ? j['answered_at'] as int : (j['replied_at'] is int ? j['replied_at'] as int : 0),
     );
   }
 }
@@ -87,6 +88,7 @@ class AdminSync {
     bool? enabled,
     AnswerSink? deliver,
     Future<void> Function(int count, String text)? notify,
+    Future<String?> Function()? token,
   }) : _dio =
            dio ??
            Dio(
@@ -104,7 +106,8 @@ class AdminSync {
        _now = now ?? DateTime.now,
        enabled = enabled ?? !Platform.environment.containsKey('FLUTTER_TEST'),
        _deliver = deliver,
-       _notify = notify;
+       _notify = notify,
+       _token = token;
   static AdminSync I = AdminSync();
 
   static const kDay = 'granth-ai-qday'; // "YYYY-MM-DD:n" (UTC day, like the server's)
@@ -123,6 +126,20 @@ class AdminSync {
   final DateTime Function() _now;
   final AnswerSink? _deliver;
   final Future<void> Function(int count, String text)? _notify;
+
+  /// Firebase ID token of the signed-in user (null when signed out → anonymous, by install id).
+  final Future<String?> Function()? _token;
+
+  static const kMySince = 'granth-ai-my-since';
+
+  Future<String?> _idToken() async {
+    try {
+      final t = await (_token ?? () => FirebaseBridge.I.googleIdToken())();
+      return t == null || t.isEmpty ? null : t;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Off under `flutter test` unless a test builds its own instance.
   bool enabled;
@@ -168,8 +185,11 @@ class AdminSync {
         'iid': iid,
         'question': String.fromCharCodes(q.runes.take(500)),
         'lang': 'hi',
+        'platform': kIsWeb ? 'web' : 'android',
         if (context != null && context.isNotEmpty) 'context': context.length > 300 ? context.substring(0, 300) : context,
       };
+      // Dec 13 contract: signed in → the admin sees who asked (Bearer Firebase ID token).
+      final tok = await _idToken();
       final r = await _dio.post<String>(
         '$base/ai/questions',
         data: jsonEncode(body),
@@ -177,7 +197,7 @@ class AdminSync {
           contentType: 'application/json',
           responseType: ResponseType.plain,
           validateStatus: _anyStatus,
-          headers: {if (appKey.isNotEmpty) 'X-App-Key': appKey},
+          headers: {if (appKey.isNotEmpty) 'X-App-Key': appKey, if (tok != null) 'Authorization': 'Bearer $tok'},
         ),
       );
       final s = r.statusCode ?? 0;
@@ -250,7 +270,8 @@ class AdminSync {
   /// Fetches the answers; returns how many NEW messages were stored. Never throws.
   Future<int> poll({bool force = false}) async {
     if (!enabled || _polling) return 0;
-    if (!hasAsked) return 0;
+    final tok = await _idToken();
+    if (!hasAsked && tok == null) return 0;
     final now = _now();
     if (_blockedUntil != null && now.isBefore(_blockedUntil!)) return 0;
     if (!force && _lastPoll != null && now.difference(_lastPoll!) < minPollGap) {
@@ -262,7 +283,7 @@ class AdminSync {
     String? firstText;
     try {
       String? since;
-      for (var page = 0; page < 5; page++) {
+      for (var page = 0; page < 5 && hasAsked; page++) {
         final r = await _dio.get<String>(
           '$base/ai/answers',
           queryParameters: {'iid': iid, 'limit': 20, 'since': ?since},
@@ -313,6 +334,56 @@ class AdminSync {
         }
         break;
       }
+      // Dec 13: signed-in users also get the replies to questions asked from any device / web.
+      if (tok != null && !(_blockedUntil != null && _now().isBefore(_blockedUntil!))) {
+        var mine = Store.I.getString(kMySince) ?? '0';
+        for (var page = 0; page < 5; page++) {
+          final r = await _dio.get<String>(
+            '$base/ai/my-questions',
+            queryParameters: {'since': mine, 'include_seen': 0},
+            options: Options(responseType: ResponseType.plain, validateStatus: _anyStatus, headers: {'Authorization': 'Bearer $tok'}),
+          );
+          final s = r.statusCode ?? 0;
+          if (s == 429) {
+            _blockedUntil = _now().add(backoff);
+            break;
+          }
+          final j = _json(r.data);
+          final items = j is Map ? (j['items'] ?? j['questions']) : j;
+          if (s != 200 || items is! List) break;
+          final done = _doneSet();
+          final conv = _convMap();
+          final ack = <int>[];
+          for (final e in items.take(50)) {
+            final a = AdminAnswer.fromJson(e);
+            if (a == null) continue; // not answered yet
+            if (done.contains(a.ref)) {
+              ack.add(a.id);
+              continue;
+            }
+            bool stored;
+            try {
+              stored = await (_deliver ?? _defaultDeliver)(a, conv['${a.id}']);
+            } catch (_) {
+              stored = false;
+            }
+            if (!stored) continue;
+            await _markDone(a.ref);
+            done.add(a.ref);
+            ack.add(a.id);
+            added++;
+            firstText ??= a.answer;
+          }
+          if (ack.isNotEmpty) await _ackMine(ack, tok);
+          final next = j is Map ? j['next_since'] : null;
+          if (next != null) await Store.I.setString(kMySince, '$next');
+          if (j is Map && j['has_more'] == true && next != null && '$next' != mine) {
+            mine = '$next';
+            continue;
+          }
+          break;
+        }
+      }
     } catch (_) {
       lastResult = 'failed';
     } finally {
@@ -324,6 +395,16 @@ class AdminSync {
       } catch (_) {}
     }
     return added;
+  }
+
+  Future<void> _ackMine(List<int> ids, String tok) async {
+    try {
+      await _dio.post<String>(
+        '$base/ai/my-questions/ack',
+        data: jsonEncode({'ids': ids.take(50).toList()}),
+        options: Options(contentType: 'application/json', responseType: ResponseType.plain, validateStatus: _anyStatus, headers: {'Authorization': 'Bearer $tok'}),
+      );
+    } catch (_) {}
   }
 
   Future<void> _ack(List<int> ids) async {

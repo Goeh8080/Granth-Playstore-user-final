@@ -238,7 +238,7 @@ void main() {
         final s = syncWith(f);
         final r = await s.sendQuestion('सतलोक क्या है?', convId: 'c1');
         expect(r.result, AskResult.sent);
-        expect(r.message, contains('admin को भेज दिया'));
+        expect(r.message, contains('एडमिन को भेज दिया'));
         expect(f.seen.single.uri.toString(), 'https://adm.test/ai/questions');
         final body = jsonDecode(f.seen.single.data as String) as Map;
         expect(body['iid'], iid);
@@ -253,6 +253,25 @@ void main() {
       final f = Fake()..reply(202, {'id': 1});
       await syncWith(f, appKey: 'test-key-value').sendQuestion('प्रश्न तीन');
       expect(f.seen.single.headers['X-App-Key'], 'test-key-value');
+    });
+
+    test('signed in → Bearer ID token + platform in the body (Dec 13 contract)', () async {
+      final f = Fake()..reply(202, {'id': 3});
+      final s = AdminSync(
+        dio: Dio()..httpClientAdapter = f,
+        base: 'https://adm.test',
+        appKey: '',
+        iid: () => iid,
+        now: () => clock,
+        enabled: true,
+        token: () async => 'tok123',
+        notify: (_, _) async {},
+      );
+      await s.sendQuestion('प्रश्न चार');
+      expect(f.seen.single.headers['Authorization'], 'Bearer tok123');
+      final body = jsonDecode(f.seen.single.data as String) as Map;
+      expect(body['platform'], 'android');
+      expect(body['lang'], 'hi');
     });
 
     test('duplicate → friendly, not counted', () async {
@@ -602,7 +621,7 @@ void main() {
         await ctl.askAdmin();
         expect(ctl.offer, isNull);
         expect(jsonDecode(f.seen.single.data as String)['question'], 'अनजाना प्रश्न क्या है');
-        expect(ctl.messages.last.text, contains('admin को भेज दिया'));
+        expect(ctl.messages.last.text, contains('एडमिन को भेज दिया'));
         expect(Store.I.getString(AdminSync.kConvMap), contains(ctl.current!.id));
       },
     );
@@ -837,7 +856,7 @@ void main() {
         }
         await settle(t, 6);
         expect(find.byKey(const ValueKey('ask-admin')), findsOneWidget);
-        expect(find.text('प्रश्न एडमिन को भेजें?'), findsOneWidget);
+        expect(find.text('क्या आप इसे एडमिन को भेजना चाहते हैं?'), findsOneWidget);
         await t.ensureVisible(find.byKey(const ValueKey('ask-admin-yes')));
         await t.tap(find.byKey(const ValueKey('ask-admin-yes')));
         for (var i = 0; i < 100 && ChatController.I.offer != null; i++) {
@@ -846,7 +865,7 @@ void main() {
         }
         await settle(t, 6);
         expect(find.byKey(const ValueKey('ask-admin')), findsNothing);
-        expect(find.textContaining('admin को भेज दिया गया है'), findsOneWidget);
+        expect(find.textContaining('एडमिन को भेज दिया गया है'), findsOneWidget);
         expect(f.seen.length, 1);
         // Not inside runAsync: the chat store's queue lives in the widget zone.
         var delivered = false;
@@ -907,6 +926,6 @@ void main() {
     );
     await t.pump();
     expect(t.takeException(), isNull);
-    expect(find.text('प्रश्न एडमिन को भेजें?'), findsOneWidget);
+    expect(find.text('क्या आप इसे एडमिन को भेजना चाहते हैं?'), findsOneWidget);
   });
 }

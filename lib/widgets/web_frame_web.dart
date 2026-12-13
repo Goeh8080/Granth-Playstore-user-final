@@ -19,8 +19,9 @@ class WebFrame extends StatelessWidget {
         final f = web.HTMLIFrameElement()
           ..src = url
           ..allowFullscreen = true
-          ..setAttribute('referrerpolicy', 'no-referrer')
-          ..setAttribute('allow', 'fullscreen; autoplay; encrypted-media');
+          // YouTube error 153: the embed needs the page's origin as referrer (no-referrer broke it).
+          ..referrerPolicy = 'strict-origin-when-cross-origin'
+          ..allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
         f.style
           ..border = '0'
           ..width = '100%'
@@ -29,5 +30,14 @@ class WebFrame extends StatelessWidget {
       });
     }
     return HtmlElementView(viewType: type);
+  }
+}
+
+/// Phone / tablet browser (they do not show PDFs inside an iframe).
+bool isMobileBrowser() {
+  try {
+    return RegExp('Android|iPhone|iPad|iPod|Mobile', caseSensitive: false).hasMatch(web.window.navigator.userAgent);
+  } catch (_) {
+    return false;
   }
 }

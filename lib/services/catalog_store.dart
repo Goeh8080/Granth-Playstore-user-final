@@ -734,6 +734,12 @@ class CatalogStore extends ChangeNotifier {
   /// tried 3 times, and failures get a second pass; the rest wait for the next sync.
   /// Stops (with a message) when the phone is almost full.
   void savePages({bool verify = false, bool manual = false}) {
+    // Web: pictures are never copied into the tab's memory; the catalog itself is the offline copy.
+    if (kIsWeb) {
+      images = images.copyWith(running: false, checking: false);
+      notifyListeners();
+      return;
+    }
     // Settings → "सिर्फ़ WiFi पर डाउनलोड": background downloads wait for WiFi. A tap on
     // सिंक (manual) is the user's own choice and always runs.
     if (!manual && (!autoDownloadOn() || (_wifiOnly() && !onWifi))) {

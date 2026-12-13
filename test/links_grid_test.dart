@@ -97,7 +97,7 @@ void main() {
       expect(hashFromLink(Uri.parse('https://granthprabandhan.pages.dev/open?granth=7')), '#/pramans?granth=7');
       expect(hashFromLink(Uri.parse('https://granthprabandhan.pages.dev/x?id=1')), isNull);
       expect(hashFromLink(Uri.parse('https://evil.pages.dev/open?id=1')), isNull);
-      expect(shareLink('praman', '100'), 'https://granthprabandhan.pages.dev/open?id=100');
+      expect(shareLink('praman', '100'), 'https://granth.wnmsolutions.com/open?id=100');
     });
   });
 

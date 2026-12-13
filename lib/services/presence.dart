@@ -46,14 +46,13 @@ class Presence with WidgetsBindingObserver {
 
   /// Drain prior heartbeats, then close the verified session before credentials vanish.
   Future<void> beforeSignOut() async {
-    if (kIsWeb || !enabled) return; // web build: no presence
+    if (!enabled) return;
     _signingOut = true;
     await _tail;
     await _send('leave');
   }
 
   void afterSignOut() {
-    if (kIsWeb) return;
     _signingOut = false;
     if (_foreground) _beat();
   }
@@ -67,7 +66,7 @@ class Presence with WidgetsBindingObserver {
 
   /// Called once after the first frame (the app is in the foreground then).
   void start() {
-    if (kIsWeb || _started) return; // web build: no heartbeat / presence
+    if (_started) return; // web sends presence too (platform: web)
     _started = true;
     try {
       WidgetsBinding.instance.addObserver(this);
@@ -149,6 +148,7 @@ class Presence with WidgetsBindingObserver {
       'install_id': iid,
       if (uid != null && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(uid)) 'uid': uid,
       'screen': ?scr,
+      'platform': kIsWeb ? 'web' : 'android',
       if (RegExp(r'^[0-9A-Za-z.+_-]{1,24}$').hasMatch(kAppVersion)) 'app_version': kAppVersion,
     };
   }

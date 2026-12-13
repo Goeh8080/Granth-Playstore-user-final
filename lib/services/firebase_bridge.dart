@@ -31,7 +31,10 @@ const String kGoogleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID',
 
 /// Wall-clock cap for a Google sign-in attempt (picker + Firebase). After this the
 /// attempt is cancelled, partial Google/Firebase state is cleared, and the user can retry.
-const Duration kSignInTimeout = Duration(seconds: 10);
+/// Dec 13: was 10 s — that also counted the time the user spends in the Google account picker
+/// (plus a cold Play-services / Credential Manager start), so a normal first sign-in was cut off
+/// with "Sign-in failed" while the second (warm) one worked. Human picker time is now allowed.
+const Duration kSignInTimeout = Duration(seconds: 90);
 const String kSignInFailed = 'Sign-in failed, try again';
 
 /// Web build only: the Firebase web app config, injected at build time with --dart-define
@@ -101,12 +104,32 @@ class FirebaseBridge extends ChangeNotifier {
     }
   }
 
-  Future<void> init() async {
+  Future<void>? _initRun;
+
+  /// Tests: stands in for the real start-up in [init].
+  @visibleForTesting
+  Future<void> Function()? debugInit;
+
+  /// One shared start-up: every caller (main, the sign-in button) waits for the same run; a
+  /// failed run is tried again on the next call.
+  Future<void> init() {
+    if (ready) return Future<void>.value();
+    return _initRun ??= (debugInit != null ? debugInit!() : _initOnce()).whenComplete(() {
+      if (!ready) _initRun = null;
+    });
+  }
+
+  @visibleForTesting
+  void debugResetInit() => _initRun = null;
+
+  Future<void> _initOnce() async {
     if (kIsWeb) return _initWeb();
     if (!_supported || ready) return;
     try {
-      await Firebase.initializeApp().timeout(const Duration(seconds: 4));
+      await Firebase.initializeApp().timeout(const Duration(seconds: 8));
       ready = true;
+      // Dec 13: GoogleSignIn.initialize() is warmed up now, not on the first tap.
+      unawaited(_gReady().catchError((Object _) {}));
     } catch (e) {
       log('firebase: init: $e');
       return;
@@ -242,6 +265,14 @@ class FirebaseBridge extends ChangeNotifier {
       }
     }
     final fake = debugGoogleStep;
+    // Dec 13 root cause: Firebase starts unawaited at launch; a tap before it was up got
+    // "Firebase चालू नहीं" (first try fails, second works). The sign-in now waits for it.
+    if (!ready && (fake == null || debugInit != null)) {
+      _stage('लॉगिन तैयार हो रहा है…');
+      try {
+        await init().timeout(const Duration(seconds: 10));
+      } catch (_) {}
+    }
     if (fake == null && !ready) {
       log('sign-in: firebase not ready (google-services.json missing from build?)');
       return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
@@ -677,12 +708,16 @@ class FirebaseBridge extends ChangeNotifier {
       log('firebase: init: $e');
       return;
     }
-    try {
-      // The signed-in Firebase user wins over the cached copy.
-      final u = await FirebaseAuth.instance.authStateChanges().first.timeout(const Duration(seconds: 4));
-      if (u == null && _account != null) await _setAccount(null);
-      if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
-    } catch (_) {}
+    // Not awaited: main() waits for init() on web, and the first frame must not wait for auth.
+    unawaited(() async {
+      try {
+        // The signed-in Firebase user wins over the cached copy (also after a redirect sign-in).
+        final u = await FirebaseAuth.instance.authStateChanges().first.timeout(const Duration(seconds: 6));
+        if (u == null && _account != null) await _setAccount(null);
+        if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
+      } catch (_) {}
+      notifyListeners();
+    }());
     notifyListeners();
   }
 
@@ -693,10 +728,24 @@ class FirebaseBridge extends ChangeNotifier {
     error = null;
     _stage('Google से जुड़ रहे हैं…');
     try {
-      if (!ready) await _initWeb();
-      if (!ready) return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
       final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
-      final cred = await FirebaseAuth.instance.signInWithPopup(provider);
+      if (!ready) {
+        // Dec 13: the click's user activation is gone after an await, so a popup now would be
+        // blocked (the old "first try fails" on web). Finish start-up, then use the redirect flow.
+        await init();
+        if (!ready) return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
+        await FirebaseAuth.instance.signInWithRedirect(provider);
+        return null;
+      }
+      final UserCredential cred;
+      try {
+        // No await before this line: the popup opens inside the same click.
+        cred = await FirebaseAuth.instance.signInWithPopup(provider);
+      } on FirebaseAuthException catch (e) {
+        if (e.code != 'popup-blocked' && e.code != 'operation-not-supported-in-this-environment') rethrow;
+        await FirebaseAuth.instance.signInWithRedirect(provider);
+        return null;
+      }
       final u = cred.user;
       if (u == null) return error = kSignInFailed;
       await _setAccount(AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? ''));

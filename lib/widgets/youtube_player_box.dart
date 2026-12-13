@@ -91,7 +91,7 @@ class _YoutubePlayerBoxState extends State<YoutubePlayerBox> {
   /// Web build: youtube-nocookie.com embed in an iframe, plus an "open on YouTube" link.
   Widget _webEmbed() {
     final v = widget.videoId, st = widget.start;
-    final embed = 'https://www.youtube-nocookie.com/embed/$v?hl=hi&playsinline=1&rel=0${st > 0 ? '&start=$st' : ''}${widget.autoPlay ? '&autoplay=1' : ''}';
+    final embed = youtubeWebEmbedUrl(v, start: st, autoPlay: widget.autoPlay, origin: Uri.base);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(8),
@@ -152,4 +152,12 @@ class _YoutubePlayerBoxState extends State<YoutubePlayerBox> {
         ),
     ]);
   }
+}
+
+/// Web embed URL (Dec 13 fix for YouTube "error 153"): the regular youtube.com/embed player with
+/// enablejsapi and the page's own origin, loaded with a strict-origin-when-cross-origin referrer.
+String youtubeWebEmbedUrl(String videoId, {int start = 0, bool autoPlay = true, Uri? origin}) {
+  final id = youtubeId(videoId) ?? videoId;
+  final o = origin != null && (origin.scheme == 'https' || origin.scheme == 'http') && origin.host.isNotEmpty ? '&origin=${Uri.encodeComponent(origin.origin)}' : '';
+  return 'https://www.youtube.com/embed/$id?enablejsapi=1&rel=0&modestbranding=1&playsinline=1&hl=hi${start > 0 ? '&start=$start' : ''}${autoPlay ? '&autoplay=1' : ''}$o';
 }

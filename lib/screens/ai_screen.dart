@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../widgets/chat_actions_bar.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -577,6 +578,10 @@ class _AnswerBubbleState extends State<AnswerBubble> {
                         PramanPreview(p),
                       ],
                   ],
+                  if (msg.actions.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ChatActionBar(key: ValueKey('chat-actions-$_fkey'), actions: msg.actions, runKey: _fkey),
+                  ],
                   if (_shownRefs.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -948,7 +953,7 @@ class AskAdminCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'प्रश्न एडमिन को भेजें?',
+          'क्या आप इसे एडमिन को भेजना चाहते हैं?',
           style: GText.sans(size: 15, weight: FontWeight.w600, color: GColors.brown, height: 1.5),
         ),
         if (offer.message != null) ...[const SizedBox(height: 6), Text(offer.message!, style: GText.sans(size: 13, color: GColors.muted, height: 1.5))],
@@ -957,7 +962,7 @@ class AskAdminCard extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (offer.canRetry) SheetButton(key: const ValueKey('ask-admin-yes'), label: offer.sending ? 'भेज रहे हैं…' : 'हाँ', icon: 'send', primary: true, enabled: !offer.sending, onTap: onYes),
+            if (offer.canRetry) SheetButton(key: const ValueKey('ask-admin-yes'), label: offer.sending ? 'भेज रहे हैं…' : 'हाँ, एडमिन को भेजें', icon: 'send', primary: true, enabled: !offer.sending, onTap: onYes),
             SheetButton(key: const ValueKey('ask-admin-no'), label: 'नहीं', icon: 'x', onTap: onNo),
           ],
         ),

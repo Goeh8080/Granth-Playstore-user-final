@@ -8,6 +8,7 @@ import 'dart:async';
 import '../util/io.dart';
 
 import '../services/storage.dart';
+import 'chat_actions.dart';
 import 'ai_client.dart' show AiCorrection, AiRef, BookSource, parseRefs, parseSources, QuizResult, QuizQuestion;
 
 const int kMaxChats = 50;
@@ -16,7 +17,7 @@ const int kMaxMessageChars = 8000;
 const int kTitleChars = 48;
 
 class ChatMsg {
-  const ChatMsg({required this.role, required this.text, this.cited = const [], this.at = 0, this.ref, this.ask, this.sources = const [], this.refs = const [], this.correction, this.quizResult, this.quizQuestion, this.quizSelection});
+  const ChatMsg({required this.role, required this.text, this.cited = const [], this.at = 0, this.ref, this.ask, this.sources = const [], this.refs = const [], this.correction, this.quizResult, this.quizQuestion, this.quizSelection, this.actions = const []});
 
   /// ज्ञान चर्चा verdict shown as a right / wrong / neutral chip under this answer.
   final QuizResult? quizResult;
@@ -24,11 +25,14 @@ class ChatMsg {
   final String? quizSelection;
 
   /// The option tapped, kept on the question message before the verdict arrives.
-  ChatMsg picked(String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: quizResult, quizQuestion: quizQuestion, quizSelection: selected);
-  ChatMsg graded(QuizResult result, String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: result, quizQuestion: quizQuestion, quizSelection: selected);
+  ChatMsg picked(String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: quizResult, quizQuestion: quizQuestion, quizSelection: selected, actions: actions);
+  ChatMsg graded(QuizResult result, String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: result, quizQuestion: quizQuestion, quizSelection: selected, actions: actions);
 
   /// Tappable app references (assistant messages only; Worker w3+).
   final List<AiRef> refs;
+
+  /// Dec 13: in-chat buttons of the app's own answers (open / Highlight PDF / Original PDF).
+  final List<ChatAction> actions;
 
   /// Worker-detected user correction to offer "सुधार एडमिन को भेजें" (Worker w3+).
   final AiCorrection? correction;
@@ -62,6 +66,7 @@ class ChatMsg {
     'ask': ?ask,
     if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
     if (refs.isNotEmpty) 'refs': [for (final r in refs) r.toJson()],
+    if (actions.isNotEmpty) 'actions': [for (final a in actions) a.toJson()],
     'correction': ?correction?.toJson(),
     'quiz_result': ?quizResult?.toJson(),
     if (quizQuestion case final q?) 'quiz_question': {'id': q.id, 'text': q.text, 'options': q.options, 'praman_id': ?q.pramanId},
@@ -86,6 +91,7 @@ class ChatMsg {
       ref: j['ref'] is String ? j['ref'] as String : null,
       sources: parseSources(j['sources']),
       refs: parseRefs(j['refs']),
+      actions: parseChatActions(j['actions']),
       correction: AiCorrection.fromJson(j['correction']),
       quizResult: QuizResult.fromJson(j['quiz_result']),
       quizQuestion: QuizQuestion.fromJson(j['quiz_question']),

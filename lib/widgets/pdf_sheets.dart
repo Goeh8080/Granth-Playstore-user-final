@@ -612,7 +612,7 @@ const textSizeOptions = [('small', 'छोटा'), ('normal', 'सामान�
 
 /// Settings folders that only make sense on a phone (offline sync, downloads / storage, push);
 /// hidden in the web build.
-const kNativeOnlySettings = {'sync', 'downloads', 'notify'};
+const kNativeOnlySettings = {'downloads', 'notify'};
 
 const settingsFolders = <SettingsFolder>[
   (id: 'display', title: 'डिस्प्ले', sub: 'PDF स्टाइल, लेआउट, अक्षर का आकार, टैब पट्टी, एनिमेशन', icon: 'layout-grid', tone: Tone.saffron),
@@ -649,7 +649,7 @@ class SettingsFolders extends StatelessWidget {
           children: [
             SheetHead(title: 'सेटिंग', onBack: AppNav.I.back, direct: true),
             const SizedBox(height: 10),
-            if (!kIsWeb) const OfflineSettingsCard(),
+            const OfflineSettingsCard(), // web: offline catalog card (Dec 13)
             for (final f in settingsFolders)
               if ((f.id != 'support' || RemoteConfig.I.supportEnabled) && !(kIsWeb && kNativeOnlySettings.contains(f.id)))
                 SettingsTile(

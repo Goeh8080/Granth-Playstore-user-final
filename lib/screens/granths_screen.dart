@@ -7,6 +7,7 @@ import '../models/structure.dart';
 import '../services/api.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
+import '../widgets/in_app_doc.dart' show openOriginalPdf;
 import '../services/order.dart';
 import '../widgets/search_suggest.dart';
 import '../services/search.dart';
@@ -312,8 +313,8 @@ class _GranthCardState extends State<GranthCard> with SingleTickerProviderStateM
                     if (s > 0) pill('$s प्रमाण', icon: 'image', tone: PillTone.maroon, onTap: _go),
                     pill('${widget.index}/${widget.total}', icon: 'library'),
                     pill('Share', icon: 'share-2', onTap: () => FileActions.shareText(g.title, shareLink('granth', g.id))),
-                    // Original PDF: the PDF link opens on the web (external browser), never in the app.
-                    if (url.isNotEmpty) pill('Original PDF', onTap: () => FileActions.openUrl(url)),
+                    // Dec 13: Original PDF opens IN the app (archive.org reader / pdf.js), no external browser.
+                    if (url.isNotEmpty) pill('Original PDF', onTap: () => openOriginalPdf(context, title: g.title, url: url, id: g.id)),
                     pill('हाईलाइट PDF', tone: PillTone.maroon, onTap: () => askPdf(context, GranthPdfRequest(g), cardKey: _card)),
                     if (offline) pill('ऑफलाइन'),
                   ]),

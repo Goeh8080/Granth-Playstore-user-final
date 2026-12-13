@@ -1,7 +1,10 @@
 /// Settings top card: the only way to download files for offline use.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+
+import '../services/storage.dart';
 
 import '../services/catalog_store.dart';
 import '../theme/colors.dart';
@@ -21,6 +24,7 @@ class OfflineSettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return const WebOfflineCard();
     final s = CatalogStore.I;
     return ListenableBuilder(
       listenable: Listenable.merge([s, s.progress]),
@@ -96,5 +100,86 @@ class OfflineSettingsCard extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Web build (Dec 13): "App offline करें" keeps the whole catalog (विषय, ग्रंथ, प्रमाण) and the
+/// settings in the browser (localStorage), so the web app opens and lists everything without
+/// internet after one sync. Pictures load from the network when online.
+class WebOfflineCard extends StatefulWidget {
+  const WebOfflineCard({super.key});
+  @override
+  State<WebOfflineCard> createState() => _WebOfflineCardState();
+}
+
+class _WebOfflineCardState extends State<WebOfflineCard> {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: CatalogStore.I,
+        builder: (context, _) {
+          final s = CatalogStore.I;
+          final on = CatalogStore.offlineModeOn();
+          final chars = Store.I.webSavedChars();
+          final at = s.syncedAt;
+          final when = at == null ? '' : _ago(DateTime.fromMillisecondsSinceEpoch(at));
+          final counts = '${s.topics.length} विषय · ${s.granths.length} ग्रंथ · ${s.pramans.length} प्रमाण';
+          final status = !on
+              ? 'एक बार टैप करें: पूरा डेटा इस ब्राउज़र में सेव होगा और बिना इंटरनेट भी ऐप खुलेगा।'
+              : chars > 0
+                  ? 'ऑफ़लाइन तैयार · $counts · ${OfflineSettingsCard.formatSize(chars * 2)}${when.isEmpty ? '' : ' · आख़िरी सिंक $when'}'
+                  : 'ऑफ़लाइन चालू · सिंक हो रहा है…';
+          return Container(
+            key: const ValueKey('set-offline-card'),
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: themedSurface(BoxDecoration(
+              color: GColors.paper,
+              border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+              borderRadius: BorderRadius.circular(14),
+            )),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                IconBox(tone: Tone.saffron, icon: 'folder-down', size: 40, radius: 12, iconSize: 20),
+                const SizedBox(width: 12),
+                Expanded(child: Text('App offline करें', style: GText.sans(size: 16, weight: FontWeight.w800, color: GColors.maroon, height: 1.25))),
+              ]),
+              const SizedBox(height: 8),
+              Text(status, key: const ValueKey('set-offline-status'), style: GText.sans(size: 13, color: GColors.text, height: 1.4)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                Pill(
+                  key: const ValueKey('set-offline-start'),
+                  direct: true,
+                  icon: on ? 'refresh-cw' : 'folder-down',
+                  label: on ? 'फिर से सिंक करें' : 'App offline करें',
+                  tone: PillTone.maroon,
+                  onTap: () async {
+                    await Store.I.setString(Store.kOfflineMode, '1');
+                    await CatalogStore.I.manualSync();
+                  },
+                ),
+                if (on)
+                  Pill(
+                    key: const ValueKey('set-offline-off'),
+                    direct: true,
+                    icon: 'x',
+                    label: 'ऑफ़लाइन बंद करें',
+                    onTap: () async {
+                      await Store.I.setString(Store.kOfflineMode, '0');
+                      if (mounted) setState(() {});
+                    },
+                  ),
+              ]),
+            ]),
+          );
+        },
+      );
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'अभी';
+    if (d.inHours < 1) return '${d.inMinutes} मिनट पहले';
+    if (d.inDays < 1) return '${d.inHours} घंटे पहले';
+    return '${d.inDays} दिन पहले';
   }
 }

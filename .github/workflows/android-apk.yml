@@ -332,11 +332,16 @@ jobs:
             --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"
           # Nothing debug-only is shipped (smaller download on 4G).
           find build/web -name '*.map' -delete
+          # Hidden web files (LiteSpeed SPA rewrite + Android App Links) always ship with the build.
+          mkdir -p build/web/.well-known
+          cp web/.htaccess build/web/.htaccess
+          cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
           du -sh build/web
       - uses: actions/upload-artifact@v4
         with:
           name: granth-web
           path: build/web
+          include-hidden-files: true
           if-no-files-found: error
       - name: Check optional Hosting secret
         id: hosting

@@ -61,6 +61,7 @@ class GRoute {
     }
     if (path.startsWith('/pramans')) return GRoute(Panel.pramans, topicId: v('topic'), granthId: v('granth'), pramanId: v('id'));
     if (path.startsWith('/bhakti/books')) return const GRoute(Panel.bhakti, legalPage: 'books');
+    if (path.startsWith('/bhakti/aarti')) return const GRoute(Panel.bhakti, legalPage: 'aarti');
     if (path.startsWith('/bhakti')) return const GRoute(Panel.bhakti);
     if (path.startsWith('/granth-pdfs')) return const GRoute(Panel.granthPdfs);
     return const GRoute(Panel.dashboard);
@@ -111,6 +112,21 @@ class AppNav extends ChangeNotifier {
   String get hash => _hash;
   int get direction => _forward;
   List<String> get debugStack => List.unmodifiable(_stack);
+
+  /// Cold start (Goutam t698u, "dashboard se khule"): the app always opens on the Dashboard —
+  /// the last screen (AI, Bhakti Bodh, Settings …) is not restored. The saved place and back
+  /// stack are cleared; an explicit deep link / notification tap still routes on top of this.
+  void startAtDashboard() {
+    _stack.clear();
+    _forward = 1;
+    _hash = '#/dashboard';
+    route = const GRoute(Panel.dashboard);
+    menuOpen = false;
+    if (Store.I.ready) {
+      Store.I.setString(Store.kHash, '#/dashboard');
+      Store.I.setString('granth-nav', '[]');
+    }
+  }
 
   /// Start-up: the place the user was at, with the stack that leads back from it, so Back
   /// after a restart (process death, task swiped away) walks up exactly like it did before.
@@ -163,7 +179,7 @@ class AppNav extends ChangeNotifier {
     } else if (r.panel == Panel.pramans && (r.topicId != null || r.granthId != null) && r.pramanId == null) {
       // A topic's or a granth's pramans: from its list.
       out.add(r.granthId != null ? '#/granths' : '#/topics');
-    } else if (r.panel == Panel.bhakti && r.legalPage == 'books') {
+    } else if (r.panel == Panel.bhakti && r.legalPage != null) {
       out.add('#/bhakti');
     }
     return out;
@@ -297,12 +313,13 @@ class AppNav extends ChangeNotifier {
 /// old `https://granth.grok.me/open?…` links keep working).
 /// Web build: the app may be served from any host (Firebase Hosting, granth.wnmsolutions.com …),
 /// so /open and /open/… links of any host open (query or #/route).
+/// Dec 13: `https://granth.wnmsolutions.com/open?…` is the one link of Android and web.
 bool _isOpenPath(Uri u) => u.path == '/open' || u.path.startsWith('/open/');
 
 String? hashFromLink(Uri u) {
   final web = kIsWeb;
-  final ok = (u.scheme == 'granth') ||
-      ((u.scheme == 'https' || u.scheme == 'http') && (web ? _isOpenPath(u) || kShareHosts.contains(u.host) && u.path.startsWith('/open') : kShareHosts.contains(u.host) && u.path.startsWith('/open')));
+  final linkPath = _isOpenPath(u);
+  final ok = (u.scheme == 'granth') || ((u.scheme == 'https' || u.scheme == 'http') && linkPath && (web || kShareHosts.contains(u.host.toLowerCase())));
   if (!ok) return null;
   final q = u.queryParameters;
   if ((q['topic'] ?? '').isNotEmpty) return '#/pramans?topic=${q['topic']}';

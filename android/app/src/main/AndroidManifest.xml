@@ -59,6 +59,14 @@
                 <data android:scheme="https" android:host="granthprabandhan.pages.dev" android:pathPrefix="/open" />
                 <data android:scheme="https" android:host="granth.grok.me" android:pathPrefix="/open" />
             </intent-filter>
+            <!-- Dec 13: share links https://granth.wnmsolutions.com/open?… open the app (verified App
+                 Link, web/.well-known/assetlinks.json); without the app they open the web app. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="granth.wnmsolutions.com" android:pathPrefix="/open" />
+            </intent-filter>
         </activity>
         <service
             android:name=".PdfService"

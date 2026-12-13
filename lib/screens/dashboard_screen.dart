@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/trending_card.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/remote_config.dart';
@@ -50,6 +51,7 @@ class _DashboardPanelState extends State<DashboardPanel> with LivePanel {
       const SizedBox(height: 14),
       Entry(index: 3, dx: dx, child: _DashCard(tone: Tone.gold, icon: 'image', count: s.pramans.length, label: 'प्रमाण', hash: '#/pramans')),
       Entry(index: 4, dx: dx, child: const _NoteCard()),
+      const TrendingCard(), // Dec 13: चर्चित ग्रंथ · विषय · प्रमाण
       if (RemoteConfig.I.supportEnabled) Entry(index: 5, dx: dx, child: const SupportDashCard()),
       // t303: further down — auto sync / download state, then recent notifications.
       Entry(index: 6, dx: dx, child: const SyncDashCard()),

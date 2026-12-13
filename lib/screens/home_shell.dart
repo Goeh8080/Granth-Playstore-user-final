@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/web_install_banner.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -265,7 +266,11 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     Panel.gallery => const GalleryPanel(),
     Panel.ai => const AiPanel(),
     Panel.legal => LegalPanel(key: ValueKey('legal-${r.legalPage}'), page: r.legalPage),
-    Panel.bhakti => r.legalPage == 'books' ? const GurujiBooksPage(key: ValueKey('page-bhakti-books')) : const BhaktiBodhPage(key: ValueKey('page-bhakti')),
+    Panel.bhakti => switch (r.legalPage) {
+      'books' => const GurujiBooksPage(key: ValueKey('page-bhakti-books')),
+      'aarti' => const AartiPanel(key: ValueKey('page-bhakti-aarti')),
+      _ => const BhaktiBodhPage(key: ValueKey('page-bhakti')),
+    },
     Panel.granthPdfs => const GranthPdfsPage(key: ValueKey('page-granth-pdfs')),
     Panel.page => switch (r.legalPage) {
       'account' => const AccountPage(key: ValueKey('page-account')),
@@ -311,6 +316,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                           controller: _scroll,
                           physics: const BoundedScrollPhysics(),
                           slivers: [
+                            if (kIsWeb) const SliverToBoxAdapter(child: WebInstallBanner()), // Dec 13: web only
                             SliverToBoxAdapter(
                               child: _Mast(deckOpen: _deckOpen, onDeck: () => _openDeck(0), link: _deckLink, compact: _slimMast(r)),
                             ),

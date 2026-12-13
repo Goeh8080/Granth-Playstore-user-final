@@ -91,7 +91,9 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const ValueKey('bb-aarti')));
     await settle(t);
-    await t.pageBack();
+    // Dec 13: the aarti list is inside the shell (default masthead); Back returns to भक्ति बोध.
+    expect(find.byKey(const ValueKey('page-bhakti-aarti')), findsOneWidget);
+    AppNav.I.back();
     await settle(t);
     await t.tap(find.byKey(const ValueKey('bb-books')));
     await settle(t);

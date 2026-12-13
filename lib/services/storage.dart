@@ -260,6 +260,15 @@ class Store {
 
   /// Reads a JSON file; a missing or damaged file gives null (never throws).
   Future<Object?> readJson(String name) async {
+    if (kIsWeb) {
+      final t = await readText(name);
+      if (t == null) return null;
+      try {
+        return jsonDecode(t);
+      } catch (_) {
+        return null;
+      }
+    }
     if (_root == null) return null;
     final f = File('${root.path}/$name');
     try {
@@ -271,7 +280,28 @@ class Store {
     }
   }
 
+  /// Web: saved "files" (catalog.json, events …) live in localStorage so they survive a reload
+  /// and the web app works offline after one sync.
+  static const kWebFilePrefix = 'granth-file:';
+
+  /// Characters kept in localStorage for saved files (web offline status).
+  int webSavedChars() {
+    var n = 0;
+    try {
+      for (final k in keys) {
+        if (k.startsWith(kWebFilePrefix)) n += (getString(k) ?? '').length;
+      }
+    } catch (_) {}
+    return n;
+  }
+
   Future<String?> readText(String name) async {
+    if (kIsWeb) {
+      try {
+        final v = _prefs?.getString('$kWebFilePrefix$name');
+        if (v != null) return v;
+      } catch (_) {}
+    }
     if (_root == null) return null;
     try {
       final f = File('${root.path}/$name');
@@ -291,6 +321,14 @@ class Store {
 
   /// Atomic write of already-encoded text (the catalog is encoded off the UI thread).
   Future<void> writeText(String name, String text) async {
+    if (kIsWeb) {
+      try {
+        await _prefs?.setString('$kWebFilePrefix$name', text);
+      } catch (e) {
+        log('Store: web save $name: $e'); // quota: the in-memory copy below still works
+      }
+      if (_root == null) return;
+    }
     final f = File('${root.path}/$name');
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(text, flush: true);

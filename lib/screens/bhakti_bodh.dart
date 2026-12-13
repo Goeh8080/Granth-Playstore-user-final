@@ -3,6 +3,7 @@ import '../util/io.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/file_actions.dart';
+import '../widgets/in_app_doc.dart' show openOriginalPdf;
 import '../services/storage.dart';
 import '../state/router.dart';
 import '../services/content_manifest.dart';
@@ -14,7 +15,6 @@ export '../widgets/ebook_reader.dart' show EbookReaderPage, kGurujiCoverAsset;
 import '../widgets/ebook_reader.dart' show kGurujiCoverAsset;
 export '../widgets/aarti_player.dart' show Aarti, AartiPlayerPage, AartiMiniPlayer, kAartis, aartiVideo, playAarti, kManglacharanAsset, kAartiStreamUrl, kAartiYoutubeUrl;
 import '../widgets/common.dart';
-import '../theme/ios_transitions.dart';
 
 /// CP10 (Goutam) — भक्ति बोध, opened only from the ☰ menu (never on the dashboard): two
 /// square cards, आरती (मंगलाचरण and the three daily aartis; a tap opens the in-app audio player) and गुरुजी की पुस्तकें
@@ -36,12 +36,47 @@ class BhaktiBodhPage extends StatelessWidget {
         SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => Navigator.of(context).push(granthRoute(builder: (_) => const AartiPage())))),
+              Expanded(child: _SquareCard(key: const ValueKey('bb-aarti'), icon: 'flower-2', title: 'आरती', hint: 'मंगलाचरण · दिन में 3 बार', onTap: () => AppNav.I.go('#/bhakti/aarti'))),
               const SizedBox(width: 14),
               Expanded(child: _SquareCard(key: const ValueKey('bb-books'), icon: 'book-open', title: 'गुरुजी की पुस्तकें', hint: '${configuredBooks().length} पुस्तकें', onTap: () => AppNav.I.go('#/bhakti/books'))),
             ]),
           ),
         ),
+      ]);
+}
+
+/// Dec 13: the आरती list inside HomeShell (#/bhakti/aarti), under the same default masthead
+/// (logo + विषय / ग्रन्थ / प्रमाण buttons) as the dashboard, on Android and web.
+class AartiPanel extends StatelessWidget {
+  const AartiPanel({super.key});
+  @override
+  Widget build(BuildContext context) => SliverMainAxisGroup(slivers: [
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: PageHeader(tone: Tone.saffron, icon: 'flower-2', title: 'आरती', subtitle: 'मंगलाचरण · दिन में 3 बार'),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: ListenableBuilder(
+            listenable: AartiPlayback.I,
+            builder: (context, _) => GCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Material(type: MaterialType.transparency, child: Column(children: [
+                for (final a in configuredAartis())
+                  ListTile(
+                    key: ValueKey('aarti-${a.id}'),
+                    onTap: () => playAarti(context, a),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                    title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: GText.sans(size: 15, weight: FontWeight.w700, color: GColors.maroon)),
+                    subtitle: Text(kGurujiName, maxLines: 1, style: GText.sans(size: 12, color: GColors.muted)),
+                    trailing: AartiPlayback.I.current?.id == a.id ? const Icon(Icons.play_arrow, color: GColors.maroon, size: 22) : null,
+                  ),
+              ])),
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 12), child: AartiMiniPlayer())),
       ]);
 }
 
@@ -173,11 +208,11 @@ class GurujiBooksPage extends StatefulWidget {
 }
 
 class _GurujiBooksPageState extends State<GurujiBooksPage> {
-  /// Guruji's books open ONLY on the web (external browser). They are never downloaded and never
-  /// opened inside the app (Dec 12: reverts the Dec 6 download + in-app reader).
+  /// Dec 13 (Goutam): Guruji's books open INSIDE the app again — Android: downloaded once, then the
+  /// pdf.js reader; web: the in-page reader. Never an external browser.
   Future<void> _open(GurujiBook b) async {
     if (!b.hasWebUrl) return;
-    await FileActions.openUrl(b.url);
+    await openOriginalPdf(context, title: b.title, url: b.url, id: b.file.replaceAll(RegExp(r'[.]pdf$', caseSensitive: false), ''), cover: b.coverUrl, folder: 'books');
   }
 
   Widget _coverOf(GurujiBook b) {
@@ -228,7 +263,7 @@ class _GurujiBooksPageState extends State<GurujiBooksPage> {
                 Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: GText.sans(size: 13, weight: FontWeight.w800, color: GColors.maroon, height: 1.25)),
                 const SizedBox(height: 2),
                 Row(children: [
-                  Expanded(child: Text('PDF · वेब', style: GText.sans(size: 11, color: GColors.muted))),
+                  Expanded(child: Text('PDF', style: GText.sans(size: 11, color: GColors.muted))),
                   GestureDetector(key: ValueKey('book-open-${b.file}'), onTap: () => _open(b), child: Text('खोलें', style: GText.sans(size: 11.5, weight: FontWeight.w800, color: GColors.maroon))),
                   IconButton(key: ValueKey('book-share-${b.file}'), tooltip: 'शेयर', padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 32, minHeight: 32), onPressed: () => FileActions.shareText(b.title, b.url), icon: const GIcon('share-2', size: 16, color: GColors.brown)),
                 ]),

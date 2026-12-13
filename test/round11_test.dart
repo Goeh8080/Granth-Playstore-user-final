@@ -364,6 +364,20 @@ void main() {
       expect(platformCalls.where((c) => c.startsWith('SystemNavigator.pop')), isEmpty);
     });
 
+    testWidgets('t698u: a cold start always opens on the Dashboard (the last screen is not restored)', (t) async {
+      await Store.I.setString(Store.kHash, '#/ai');
+      await Store.I.setString('granth-nav', '["#/dashboard", "#/bhakti"]');
+      AppNav.I = AppNav();
+      AppNav.I.startAtDashboard();
+      expect(AppNav.I.hash, '#/dashboard');
+      expect(AppNav.I.route.panel, Panel.dashboard);
+      expect(AppNav.I.debugStack, isEmpty);
+      expect(Store.I.getString(Store.kHash), '#/dashboard');
+      // an explicit deep link still routes on top of it
+      AppNav.I.openLink(hashFromLink(Uri.parse('https://granth.wnmsolutions.com/open?id=5'))!);
+      expect(AppNav.I.hash, '#/pramans?id=5');
+    });
+
     testWidgets('restart with no saved stack (older install): the stack is rebuilt from the screen itself', (t) async {
       await Store.I.setString(Store.kHash, '#/granths?r=hindu&g=ved&s=rigved');
       AppNav.I = AppNav();

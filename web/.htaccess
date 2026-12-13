@@ -1,0 +1,26 @@
+# Granth web app on LiteSpeed / Apache (granth.wnmsolutions.com).
+# Real files and folders are served as they are, e.g. /.well-known/assetlinks.json (Android
+# App Links). Every other path (e.g. /open?id=…) is the
+# Flutter single-page app, so shared web links never give a 404.
+Options -MultiViews
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^\.well-known/ - [L]
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "assetlinks\.json$">
+    Header set Content-Type "application/json"
+    Header set Access-Control-Allow-Origin "*"
+  </FilesMatch>
+  <FilesMatch "^(index\.html|flutter_bootstrap\.js|main\.dart\.js|version\.json|manifest\.json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

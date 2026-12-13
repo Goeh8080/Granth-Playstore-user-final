@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../screens/bhakti_bodh.dart' show GurujiBook;
 import '../services/file_actions.dart';
+import '../services/original_pdf.dart';
 import '../theme/colors.dart';
 import 'web_frame.dart';
 
@@ -27,7 +28,7 @@ class WebPdfReader extends StatelessWidget {
           ),
         ],
       ),
-      body: book.hasWebUrl ? WebFrame(url: book.url, viewType: 'pdf-${book.url.hashCode}') : const Center(child: Text('PDF का लिंक नहीं मिला')),
+      body: book.hasWebUrl ? WebFrame(url: webPdfFrameUrl(book.url, mobile: isMobileBrowser()), viewType: 'pdf-${book.url.hashCode}') : const Center(child: Text('PDF का लिंक नहीं मिला')),
     );
   }
 }

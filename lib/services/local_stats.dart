@@ -35,7 +35,7 @@ class LocalStats extends ChangeNotifier {
   static String _day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   void record(String event, {DateTime? now}) {
-    if (kIsWeb || !counted.contains(event)) return; // web build: nothing is counted
+    if (!counted.contains(event)) return; // web counts too (Dec 13)
     final d = _data;
     d[event] = count(event) + 1;
     if (event == 'app_open') {

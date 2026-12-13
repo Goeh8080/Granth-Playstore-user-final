@@ -97,7 +97,6 @@ class Analytics with WidgetsBindingObserver {
   /// After login / at start when signed in: setUserId + user property `gid` (the Firebase uid).
   /// On logout pass null to clear both. Never a name, email or phone.
   static void applyUser(String? uid) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     final id = (uid == null || uid.isEmpty) ? null : uid;
     try {
       userIdForward?.call(id);
@@ -110,7 +109,6 @@ class Analytics with WidgetsBindingObserver {
   /// Sets user property `device_key` (first 24 hex of sha256("granth-dev|"+ANDROID_ID)).
   /// Pass null to clear it (account deletion).
   static void applyDeviceKey(String? key) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     if (key == null || key.isEmpty) {
       try {
         userPropertyForward?.call('device_key', null);
@@ -146,7 +144,6 @@ class Analytics with WidgetsBindingObserver {
   /// Firebase Analytics only (primary source): mirrors every /events counter as an event.
   /// String values only; never throws into the app.
   void fb(String name, [Map<String, String?> params = const {}]) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     try {
       LocalStats.I.record(name);
     } catch (_) {}
@@ -170,7 +167,6 @@ class Analytics with WidgetsBindingObserver {
   /// [extra] (e.g. praman_open's `granth_id`/`folder_id`) goes to Firebase and, for `folder_id`,
   /// into the /events entry as well (unknown fields are ignored by older servers).
   void named(String name, {String? id, String? text, String? reason, Map<String, String?> extra = const {}}) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     try {
       // Firebase Analytics is primary; app_open is logged automatically there.
       fb(name, {?firebaseIdParam(name): id, ...extra, if (name == 'ai_fail') 'question': text, 'reason': reason});
@@ -230,7 +226,6 @@ class Analytics with WidgetsBindingObserver {
   // ------------------------------------------------------------------ lifecycle
   /// Called once after the first frame. Never blocks startup.
   void start() {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     if (_started) return;
     _started = true;
     try {
@@ -376,7 +371,6 @@ class Analytics with WidgetsBindingObserver {
   }
 
   void syncResult(bool ok, [String kind = 'other']) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     fb(ok ? 'sync_ok' : 'sync_fail', {if (!ok) 'reason': _kind(kind)});
     if (!enabled) return;
     if (ok) {
@@ -388,7 +382,6 @@ class Analytics with WidgetsBindingObserver {
   }
 
   void pdfResult(bool ok, [String kind = 'other']) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     if (!ok) fb('pdf_fail', {'reason': _kind(kind)});
     if (!enabled) return;
     if (ok) {
@@ -400,13 +393,11 @@ class Analytics with WidgetsBindingObserver {
   }
 
   void aiAsked() {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     fb('ai_ask');
     if (enabled) _aiAsked = math.min(5000, _aiAsked + 1);
   }
 
   void aiAnswered() {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     if (enabled) _aiAnswered = math.min(5000, _aiAnswered + 1);
     named('ai_answer');
   }
@@ -414,7 +405,6 @@ class Analytics with WidgetsBindingObserver {
   void aiFailed(String question, String reason) => named('ai_fail', text: question, reason: reason);
 
   void aiCiteTap([String? granthId]) {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     fb('cite_tap', {'granth_id': granthId});
     if (enabled) _aiCite = math.min(5000, _aiCite + 1);
   }
@@ -492,7 +482,8 @@ class Analytics with WidgetsBindingObserver {
     'app': kAppFull,
     'app_version': kAppVersion,
     'build': kBuildNumber,
-    'os': 'android',
+    'os': kIsWeb ? 'web' : 'android',
+    'platform': kIsWeb ? 'web' : 'android', // Dec 13 contract: admin panel Web card
     'sdk': DeviceProfile.I.sdk.clamp(0, 99),
     'cfg': _cfg().cfgVersion,
     'day': _day,
@@ -581,7 +572,6 @@ class Analytics with WidgetsBindingObserver {
   /// Close the current day's counts into a batch (if [force] and there is something) and try to
   /// upload every waiting batch. Never throws.
   Future<void> flush({bool force = false}) async {
-    if (kIsWeb) return; // web build: no tracking / analytics at all
     try {
       if (!enabled) {
         if (_queue.isNotEmpty) {
@@ -615,13 +605,15 @@ class Analytics with WidgetsBindingObserver {
           _queue.removeAt(0);
           continue;
         }
-        final bytes = gzip.encode(utf8.encode(jsonEncode(b)));
+        // Web: browsers have no gzip encoder here; the same JSON goes uncompressed (platform: web).
+        final raw = utf8.encode(jsonEncode(b));
+        final bytes = kIsWeb ? raw : gzip.encode(raw);
         try {
           final res = await _dio.post<void>(
             url,
             data: Uint8List.fromList(bytes),
             options: Options(
-              headers: {'Content-Type': 'application/json', 'Content-Encoding': 'gzip', if (appKey.isNotEmpty) 'X-App-Key': appKey},
+              headers: {'Content-Type': 'application/json', if (!kIsWeb) 'Content-Encoding': 'gzip', if (appKey.isNotEmpty) 'X-App-Key': appKey},
               validateStatus: (_) => true,
               responseType: ResponseType.plain,
             ),

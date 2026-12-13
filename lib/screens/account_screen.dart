@@ -4,7 +4,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_update.dart';
@@ -146,7 +145,7 @@ class AccountPage extends StatelessWidget {
                 ),
         ),
         const SizedBox(height: 14),
-        if (!kIsWeb) const AccountStats(), // web build: no on-device stats
+        const AccountStats(), // Dec 13: web shows the same usage as Android
         const SizedBox(height: 14),
         if (RemoteConfig.I.supportEnabled)
           const Align(alignment: Alignment.centerLeft, child: SupportPills(pillKey: ValueKey('account-support'), icon: 'ticket')),

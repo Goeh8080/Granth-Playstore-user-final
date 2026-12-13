@@ -9,6 +9,8 @@ import '../services/content_manifest.dart';
 import '../services/catalog_store.dart';
 import '../services/device_profile.dart';
 import '../services/ebook_download.dart';
+import '../services/original_pdf.dart';
+import '../widgets/in_app_doc.dart' show openOriginalPdf, InAppDocPage;
 import '../services/storage.dart';
 import '../state/router.dart';
 import '../state/toast.dart';
@@ -71,6 +73,12 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> with LivePanel {
 
   Future<void> _open(GranthPdfCfg g) async {
     if (_progress.containsKey(g.id)) return;
+    // Dec 13 root cause: catalog links are archive.org pages (HTML), not PDFs — they open in the
+    // archive.org book reader inside the app instead of failing the %PDF check.
+    if (!isDirectPdfUrl(g.url)) {
+      await openOriginalPdf(context, title: g.title, url: g.url, id: g.id, cover: g.cover.isEmpty ? null : g.cover);
+      return;
+    }
     final fileName = _fileName(g);
     if (kIsWeb) {
       // Web: the PDF opens straight from the network in the in-page reader (nothing downloaded).
@@ -96,7 +104,11 @@ class _GranthPdfsPageState extends State<GranthPdfsPage> with LivePanel {
       if (!mounted) return;
       setState(() => _progress.remove(g.id));
       if (err != null) {
-        if (err != kEbookDownloadCancelled) Toast.show(err);
+        if (err.contains('PDF नहीं')) {
+          await Navigator.of(context).push(granthRoute(builder: (_) => InAppDocPage(title: g.title, url: g.url)));
+        } else if (err != kEbookDownloadCancelled) {
+          Toast.show(err);
+        }
         return;
       }
     }

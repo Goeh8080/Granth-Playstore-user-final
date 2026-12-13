@@ -9,3 +9,6 @@ class WebFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const SizedBox.expand();
 }
+
+/// Native builds: never a browser.
+bool isMobileBrowser() => false;

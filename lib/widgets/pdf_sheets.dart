@@ -26,6 +26,7 @@ import '../theme/colors.dart';
 import 'common.dart';
 import 'granth_view_setting.dart';
 import 'offline_card.dart';
+import 'web_public_links.dart';
 import 'overlays.dart';
 import 'pop.dart';
 
@@ -928,6 +929,8 @@ class _SettingsState extends State<_Settings> {
                     builder: (context, _) =>
                         Pill(key: const ValueKey('set-contacts'), direct: true, icon: 'users', label: RemoteConfig.I.contactsTitle, onTap: () => _openLegal(context, '#/legal?p=contacts')),
                   ),
+                  // Dec 14: the public web pages (Google OAuth branding), web only.
+                  if (kIsWeb) const WebPublicLinks(key: ValueKey('set-web-public-links')),
                 ]),
                 _block('ऐप के बारे में', [
                   Pill(

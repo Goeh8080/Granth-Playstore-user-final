@@ -125,6 +125,20 @@ String formatSeconds(double s) {
   return '$m:$r';
 }
 
+enum AartiSourceKind { asset, network, none }
+
+/// What the player opens for [a]: an admin video override (MediaManifest 'aarti' placement)
+/// first, then the bundled file (मंगलाचरण is always bundled), then a stream. A stream URL never
+/// replaces a bundled file; only an explicit admin override does.
+({AartiSourceKind kind, String value}) aartiSource(Aarti a, {String? overrideUrl}) {
+  if (overrideUrl != null && overrideUrl.isNotEmpty) return (kind: AartiSourceKind.network, value: overrideUrl);
+  final asset = a.asset;
+  if (asset != null && asset.isNotEmpty) return (kind: AartiSourceKind.asset, value: asset);
+  final stream = a.streamUrl;
+  if (stream != null && stream.isNotEmpty) return (kind: AartiSourceKind.network, value: stream);
+  return (kind: AartiSourceKind.none, value: '');
+}
+
 /// Lives across the full player and the mini-player (same as SRJM's TrackPlayer session).
 class AartiPlayback extends ChangeNotifier {
   AartiPlayback._();
@@ -165,12 +179,13 @@ class AartiPlayback extends ChangeNotifier {
     notifyListeners();
     if (_inTest) return;
     final VideoPlayerController next;
-    if (overrideUrl != null && overrideUrl.isNotEmpty) {
-      next = VideoPlayerController.networkUrl(Uri.parse(overrideUrl));
-    } else if (a.asset != null) {
-      next = VideoPlayerController.asset(a.asset!);
-    } else if (a.streamUrl != null) {
-      next = VideoPlayerController.networkUrl(Uri.parse(a.streamUrl!));
+    final src = aartiSource(a, overrideUrl: overrideUrl);
+    if (src.kind == AartiSourceKind.network) {
+      next = VideoPlayerController.networkUrl(Uri.parse(src.value));
+    } else if (src.kind == AartiSourceKind.asset) {
+      // Android: from the APK. Web: assets/<asset> from the site, kept by web/sw.js, so the
+      // bundled मंगलाचरण plays with no internet on both.
+      next = VideoPlayerController.asset(src.value);
     } else {
       failed = true;
       error = 'आरती नहीं मिली';

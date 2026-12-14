@@ -21,6 +21,7 @@ import 'image_cache.dart';
 import 'native_bridge.dart';
 import 'search.dart';
 import 'storage.dart';
+import 'web_offline.dart';
 import 'notification_log.dart';
 import '../util/log.dart';
 
@@ -92,6 +93,58 @@ class CatalogStore extends ChangeNotifier {
       : _api = api ?? Api(),
         _connectivity = connectivity {
     progress.addListener(_onProgressForKeepAlive);
+    if (kIsWeb) _useBrowserStorage();
+  }
+
+  /// Web (Dec 14): the same full offline download as Android, kept in the browser's Cache
+  /// Storage (`granth-media-v1`, served by web/sw.js) instead of the images folder. The page
+  /// pictures never go through the tab's memory file stand-in.
+  void _useBrowserStorage() {
+    if (!WebOffline.supported) return;
+    fetchPage = (p) => WebOffline.savePage(mediaUrl(p), check: ImageStore.bytesLookComplete);
+    havePages = (p) async => webSavedPaths(p, await WebOffline.savedUrls(), mediaUrl);
+    verifyPages = (p, f) async {
+      final have = webSavedPaths(p, await WebOffline.savedUrls(), mediaUrl);
+      f(p.length);
+      return have;
+    };
+    indexPagesSync = (_) => const {};
+    freeBytes = () async {
+      final e = await WebOffline.estimate();
+      final free = webFreeBytes(e.usage, e.quota);
+      if (free == null) return null;
+      // The shared check stops below [lowSpaceBytes]; the browser quota uses its own limit.
+      return free < kWebLowSpaceBytes ? 0 : free + lowSpaceBytes;
+    };
+    changedOnServer = (_) async => false;
+    dropPage = (p) => WebOffline.drop(mediaUrl(p));
+    pageNotice = (_, _) async {};
+  }
+
+  /// Web: the real count of saved pages, read from the browser cache (async, so the start-up
+  /// count arrives a moment after the lists).
+  Future<void> recountBrowserPages() async {
+    if (!kIsWeb || !WebOffline.supported) return;
+    final all = _all.toList();
+    if (all.isEmpty) return;
+    final have = await havePages(all);
+    _seedSaved(have);
+    _indexed = true;
+    images = images.copyWith(done: savedPages, total: _all.length);
+    markOffline(granths.where((e) => _granthPaths(e).every(_saved.contains)).map((e) => e.id));
+    notifyListeners();
+  }
+
+  /// Web "ऑफ़लाइन बंद करें": stops the download and removes every saved picture from the browser.
+  Future<void> clearBrowserOffline() async {
+    stopSave();
+    await Store.I.setString(Store.kOfflineMode, '0');
+    await WebOffline.clear();
+    _saved.clear();
+    offlineIds.clear();
+    await Store.I.setString(Store.kOfflineIds, '[]');
+    images = ImageProgress(0, _all.length, false);
+    notifyListeners();
   }
   static CatalogStore? _instance;
   static CatalogStore get I => _instance ??= CatalogStore();
@@ -282,6 +335,7 @@ class CatalogStore extends ChangeNotifier {
     notifyListeners();
     _listen();
     _watchSaves();
+    if (kIsWeb && offlineModeOn()) unawaited(recountBrowserPages());
     if (online) {
       // Lists / manifest always refresh. Automatic file downloads run only if the
       // user turned Settings → App offline करें on, and at most once per day.
@@ -601,6 +655,8 @@ class CatalogStore extends ChangeNotifier {
   }
 
   void _watchSaves() {
+    // Web: a page opened on screen lives in the tab's memory, not in the offline cache.
+    if (kIsWeb) return;
     try {
       _saveSub ??= ImageStore.I.changes.listen((e) => pageSaved(e.$1, e.$2));
     } catch (_) {}
@@ -680,6 +736,12 @@ class CatalogStore extends ChangeNotifier {
   /// Opt in to offline file downloads and start (or resume) the full library save.
   void startOfflineDownload() {
     Store.I.setString(Store.kOfflineMode, '1');
+    if (kIsWeb) {
+      // Keep the app shell + मंगलाचरण for a start with no internet, and ask the browser not to
+      // evict the library.
+      unawaited(WebOffline.warmShell());
+      unawaited(WebOffline.persist());
+    }
     notifyListeners();
     savePages(verify: true, manual: true);
   }
@@ -734,8 +796,8 @@ class CatalogStore extends ChangeNotifier {
   /// tried 3 times, and failures get a second pass; the rest wait for the next sync.
   /// Stops (with a message) when the phone is almost full.
   void savePages({bool verify = false, bool manual = false}) {
-    // Web: pictures are never copied into the tab's memory; the catalog itself is the offline copy.
-    if (kIsWeb) {
+    // Web without Cache Storage / service worker: the catalog itself is the offline copy.
+    if (kIsWeb && !WebOffline.supported) {
       images = images.copyWith(running: false, checking: false);
       notifyListeners();
       return;

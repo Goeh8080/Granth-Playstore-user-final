@@ -1,7 +1,10 @@
 # Granth web app on LiteSpeed / Apache (granth.wnmsolutions.com).
-# Real files and folders are served as they are, e.g. /.well-known/assetlinks.json (Android
-# App Links). Every other path (e.g. /open?id=…) is the
-# Flutter single-page app, so shared web links never give a 404.
+# Real files and folders are served as they are, BEFORE the app rewrite:
+#   /.well-known/assetlinks.json (Android App Links), /sw.js (offline service worker),
+#   /about/, /privacy/, /terms/ (public pages for Google OAuth verification) and any
+#   google*.html Search Console verification file.
+# Every other path (e.g. /open?id=…) is the Flutter single-page app, so shared web links
+# never give a 404.
 Options -MultiViews
 DirectoryIndex index.html
 
@@ -9,6 +12,11 @@ DirectoryIndex index.html
   RewriteEngine On
   RewriteBase /
   RewriteRule ^\.well-known/ - [L]
+  RewriteRule ^sw\.js$ - [L]
+  RewriteRule ^google[0-9a-zA-Z_-]*\.html$ - [L]
+  # /about → /about/ (the folder's index.html), same for privacy and terms.
+  RewriteRule ^(about|privacy|terms)$ /$1/ [R=301,L]
+  RewriteRule ^(about|privacy|terms)/ - [L]
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
@@ -22,5 +30,11 @@ DirectoryIndex index.html
   </FilesMatch>
   <FilesMatch "^(index\.html|flutter_bootstrap\.js|main\.dart\.js|version\.json|manifest\.json)$">
     Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # The service worker must never be cached by the browser or a proxy (updates are found at once).
+  <FilesMatch "^sw\.js$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Service-Worker-Allowed "/"
+    Header set Content-Type "application/javascript; charset=utf-8"
   </FilesMatch>
 </IfModule>

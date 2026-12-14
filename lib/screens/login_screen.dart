@@ -6,6 +6,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -19,6 +21,7 @@ import '../services/storage.dart';
 import '../state/motion.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
+import '../widgets/web_public_links.dart';
 import '../widgets/sun_petals.dart';
 import '../widgets/login_mandala.dart';
 import '../widgets/common.dart';
@@ -303,6 +306,8 @@ class LoginPage extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Dec 14 (Google OAuth branding): public About / Privacy / Terms pages, web only.
+                    if (kIsWeb) const WebPublicLinks(),
                   ]),
                       ),
                     ]),

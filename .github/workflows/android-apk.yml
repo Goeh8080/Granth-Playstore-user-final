@@ -336,6 +336,18 @@ jobs:
           mkdir -p build/web/.well-known
           cp web/.htaccess build/web/.htaccess
           cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
+          # Offline service worker (Dec 14): stamp this build into sw.js, so every release is a new
+          # worker (fresh app-shell cache, old ones removed). Saved pages (granth-media-v1) stay.
+          BUILD_ID="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
+          sed -i "s/__GRANTH_BUILD__/${BUILD_ID}/" build/web/sw.js
+          grep -q "granth-shell-' + BUILD" build/web/sw.js
+          grep -q "${BUILD_ID}" build/web/sw.js
+          # Flutter's own worker must not be registered over sw.js (custom flutter_bootstrap.js).
+          grep -q "no Flutter service worker" build/web/flutter_bootstrap.js || { echo "custom web/flutter_bootstrap.js was not used" >&2; exit 1; }
+          # Public pages for Google OAuth verification + the bundled मंगलाचरण (precached by sw.js).
+          for f in sw.js about/index.html about/logo.png privacy/index.html terms/index.html assets/assets/brand/aarti/manglacharan.m4a .htaccess .well-known/assetlinks.json; do
+            test -s "build/web/$f" || { echo "missing build/web/$f" >&2; exit 1; }
+          done
           du -sh build/web
       - uses: actions/upload-artifact@v4
         with:

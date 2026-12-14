@@ -8,6 +8,7 @@ import '../util/http_adapter.dart';
 import 'api.dart';
 import 'pdf_stream.dart' show jpegComplete;
 import 'storage.dart';
+import 'web_offline.dart';
 
 /// Offline image store (IndexedDB `images` store in the web app).
 /// Images are kept under app documents and re-used forever; the network is only a fallback.
@@ -218,6 +219,19 @@ class ImageStore {
       }));
 
   Future<File?> _download(String path, Dio via) async {
+    // Web (Dec 14): a page saved by "App offline करें" is read from the browser's offline cache
+    // first — instant, and it works with no internet.
+    if (kIsWeb) {
+      final saved = await WebOffline.read(urlFor(path));
+      if (saved != null && bytesLookComplete(saved)) {
+        try {
+          final f = fileFor(path);
+          await f.writeAsBytes(saved, flush: true);
+          _changes.add((path, true));
+          return f;
+        } catch (_) {}
+      }
+    }
     try {
       final r = await via.get<List<int>>(urlFor(path), options: Options(responseType: ResponseType.bytes));
       final type = r.headers.value('content-type') ?? '';

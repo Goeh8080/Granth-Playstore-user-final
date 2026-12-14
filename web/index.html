@@ -69,6 +69,16 @@
       window.addEventListener('flutter-first-frame', hide, { once: true });
     })();
   </script>
+  <script>
+    // Offline (Dec 14): web/sw.js keeps the app, the bundled मंगलाचरण and the pages saved by
+    // Settings → "App offline करें", so the app opens and reads with no internet.
+    // Registered after load (never competes with the first download); https only.
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});
+      });
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

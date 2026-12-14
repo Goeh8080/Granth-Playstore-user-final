@@ -1,10 +1,13 @@
 /// Settings top card: the only way to download files for offline use.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/storage.dart';
+import '../services/web_offline.dart';
 
 import '../services/catalog_store.dart';
 import '../theme/colors.dart';
@@ -103,83 +106,164 @@ class OfflineSettingsCard extends StatelessWidget {
   }
 }
 
-/// Web build (Dec 13): "App offline करें" keeps the whole catalog (विषय, ग्रंथ, प्रमाण) and the
-/// settings in the browser (localStorage), so the web app opens and lists everything without
-/// internet after one sync. Pictures load from the network when online.
+/// Web build (Dec 14): the same "App offline करें" as Android. One tap keeps the catalog in the
+/// browser (as before) and downloads every page picture into the browser's Cache Storage, with
+/// the same done / total progress, size, low-space stop and "ऑफ़लाइन तैयार" state. `web/sw.js`
+/// keeps the app itself, so the web app opens and reads with no internet.
+/// "ऑफ़लाइन बंद करें" removes the saved pictures again.
 class WebOfflineCard extends StatefulWidget {
-  const WebOfflineCard({super.key});
+  const WebOfflineCard({super.key, this.supported, this.estimate, this.clear});
+
+  /// Tests: pretend the browser has (or lacks) Cache Storage + service worker.
+  final bool? supported;
+
+  /// Tests: stand-in for `navigator.storage.estimate()`.
+  final Future<({int? usage, int? quota})> Function()? estimate;
+
+  /// Tests: stand-in for removing the saved pictures.
+  final Future<void> Function()? clear;
+
   @override
   State<WebOfflineCard> createState() => _WebOfflineCardState();
 }
 
 class _WebOfflineCardState extends State<WebOfflineCard> {
+  int? _usage;
+  int? _quota;
+  Timer? _tick;
+  bool _wasRunning = false;
+
+  bool get _supported => widget.supported ?? WebOffline.supported;
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: CatalogStore.I,
-        builder: (context, _) {
-          final s = CatalogStore.I;
-          final on = CatalogStore.offlineModeOn();
-          final chars = Store.I.webSavedChars();
-          final at = s.syncedAt;
-          final when = at == null ? '' : _ago(DateTime.fromMillisecondsSinceEpoch(at));
-          final counts = '${s.topics.length} विषय · ${s.granths.length} ग्रंथ · ${s.pramans.length} प्रमाण';
-          final status = !on
-              ? 'एक बार टैप करें: पूरा डेटा इस ब्राउज़र में सेव होगा और बिना इंटरनेट भी ऐप खुलेगा।'
-              : chars > 0
-                  ? 'ऑफ़लाइन तैयार · $counts · ${OfflineSettingsCard.formatSize(chars * 2)}${when.isEmpty ? '' : ' · आख़िरी सिंक $when'}'
-                  : 'ऑफ़लाइन चालू · सिंक हो रहा है…';
-          return Container(
-            key: const ValueKey('set-offline-card'),
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(14),
-            decoration: themedSurface(BoxDecoration(
-              color: GColors.paper,
-              border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
-              borderRadius: BorderRadius.circular(14),
-            )),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                IconBox(tone: Tone.saffron, icon: 'folder-down', size: 40, radius: 12, iconSize: 20),
-                const SizedBox(width: 12),
-                Expanded(child: Text('App offline करें', style: GText.sans(size: 16, weight: FontWeight.w800, color: GColors.maroon, height: 1.25))),
-              ]),
+  void initState() {
+    super.initState();
+    _measure();
+    CatalogStore.I.progress.addListener(_onProgress);
+  }
+
+  @override
+  void dispose() {
+    CatalogStore.I.progress.removeListener(_onProgress);
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _measure() async {
+    final e = await (widget.estimate ?? WebOffline.estimate)();
+    if (!mounted) return;
+    setState(() {
+      _usage = e.usage;
+      _quota = e.quota;
+    });
+  }
+
+  void _onProgress() {
+    final running = CatalogStore.I.progress.value.running;
+    // The size line moves every 3 s while pages download, and once more when it stops.
+    if (running && _tick == null) _tick = Timer.periodic(const Duration(seconds: 3), (_) => _measure());
+    if (!running) {
+      _tick?.cancel();
+      _tick = null;
+      if (_wasRunning) _measure();
+    }
+    _wasRunning = running;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = CatalogStore.I;
+    return ListenableBuilder(
+      listenable: Listenable.merge([s, s.progress]),
+      builder: (context, _) {
+        final on = CatalogStore.offlineModeOn();
+        final u = s.progress.value;
+        final running = on && _supported && (u.running || u.checking);
+        final total = u.total > 0 ? u.total : s.allPages;
+        final done = u.done;
+        final ready = on && _supported && !running && total > 0 && done >= total && !u.lowSpace;
+        final status = webOfflineStatus(
+          on: on,
+          running: running,
+          checking: u.checking,
+          done: done,
+          total: total,
+          lowSpace: u.lowSpace || (on && webLowSpace(_usage, _quota) && !ready),
+          supported: _supported,
+          usage: _usage,
+          quota: _quota,
+        );
+        return Container(
+          key: const ValueKey('set-offline-card'),
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: themedSurface(BoxDecoration(
+            color: GColors.paper,
+            border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+            borderRadius: BorderRadius.circular(14),
+          )),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              IconBox(tone: Tone.saffron, icon: 'folder-down', size: 40, radius: 12, iconSize: 20),
+              const SizedBox(width: 12),
+              Expanded(child: Text('App offline करें', style: GText.sans(size: 16, weight: FontWeight.w800, color: GColors.maroon, height: 1.25))),
+            ]),
+            const SizedBox(height: 8),
+            Text(status, key: const ValueKey('set-offline-status'), style: GText.sans(size: 13, color: GColors.text, height: 1.4)),
+            if (running && total > 0) ...[
               const SizedBox(height: 8),
-              Text(status, key: const ValueKey('set-offline-status'), style: GText.sans(size: 13, color: GColors.text, height: 1.4)),
-              const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('set-offline-progress'),
+                  value: (done / total).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  backgroundColor: GColors.creamDark,
+                  valueColor: const AlwaysStoppedAnimation(GColors.saffron),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (running)
+                Pill(key: const ValueKey('set-offline-cancel'), direct: true, icon: 'x', label: 'रद्द करें', tone: PillTone.maroon, onTap: () => CatalogStore.I.stopSave())
+              else
                 Pill(
                   key: const ValueKey('set-offline-start'),
                   direct: true,
                   icon: on ? 'refresh-cw' : 'folder-down',
-                  label: on ? 'फिर से सिंक करें' : 'App offline करें',
+                  label: on ? (ready ? 'फिर से जाँचें' : 'जारी रखें') : 'App offline करें',
                   tone: PillTone.maroon,
                   onTap: () async {
                     await Store.I.setString(Store.kOfflineMode, '1');
-                    await CatalogStore.I.manualSync();
+                    if (mounted) setState(() {});
+                    // Fresh lists first (kept in the browser), then every page picture.
+                    await CatalogStore.I.sync();
+                    CatalogStore.I.startOfflineDownload();
                   },
                 ),
-                if (on)
-                  Pill(
-                    key: const ValueKey('set-offline-off'),
-                    direct: true,
-                    icon: 'x',
-                    label: 'ऑफ़लाइन बंद करें',
-                    onTap: () async {
+              if (on)
+                Pill(
+                  key: const ValueKey('set-offline-off'),
+                  direct: true,
+                  icon: 'x',
+                  label: 'ऑफ़लाइन बंद करें',
+                  onTap: () async {
+                    if (widget.clear != null) {
+                      CatalogStore.I.stopSave();
                       await Store.I.setString(Store.kOfflineMode, '0');
-                      if (mounted) setState(() {});
-                    },
-                  ),
-              ]),
+                      await widget.clear!();
+                    } else {
+                      await CatalogStore.I.clearBrowserOffline();
+                    }
+                    await _measure();
+                    if (mounted) setState(() {});
+                  },
+                ),
             ]),
-          );
-        },
-      );
-
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'अभी';
-    if (d.inHours < 1) return '${d.inMinutes} मिनट पहले';
-    if (d.inDays < 1) return '${d.inHours} घंटे पहले';
-    return '${d.inDays} दिन पहले';
+          ]),
+        );
+      },
+    );
   }
 }

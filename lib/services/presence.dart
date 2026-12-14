@@ -17,16 +17,20 @@ import '../config.dart';
 import '../state/router.dart';
 import 'analytics.dart';
 import 'firebase_bridge.dart';
+import 'web_lifecycle.dart';
 
 class Presence with WidgetsBindingObserver {
-  Presence({Dio? dio, String? base, this.appKey = kAppKey, String Function()? iid, String? Function()? uid, String Function()? screen, Future<String?> Function(bool forceRefresh)? token, bool? enabled})
+  Presence({Dio? dio, String? base, this.appKey = kAppKey, String Function()? iid, String? Function()? uid, String Function()? screen, Future<String?> Function(bool forceRefresh)? token, bool? enabled, bool? web, Future<int?> Function(String url, String body, Map<String, String> headers)? keepalive, bool Function(String url, String body)? beacon})
     : _dio = dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8))),
       base = (base ?? kAdminBase).replaceAll(RegExp(r'/+$'), ''),
       _iid = iid ?? (() => Analytics.I.iid),
       _uid = uid ?? (() => FirebaseBridge.I.uid),
       _screen = screen ?? (() => Analytics.screenName(AppNav.I.route)),
       _token = token ?? ((force) => FirebaseBridge.I.googleIdToken(forceRefresh: force)),
-      enabled = enabled ?? !Platform.environment.containsKey('FLUTTER_TEST');
+      enabled = enabled ?? !Platform.environment.containsKey('FLUTTER_TEST'),
+      _web = web ?? kIsWeb,
+      _keepalive = keepalive ?? webKeepalivePost,
+      _beacon = beacon ?? webBeacon;
 
   static Presence I = Presence();
 
@@ -39,6 +43,11 @@ class Presence with WidgetsBindingObserver {
   final String? Function() _uid;
   final String Function() _screen;
   final bool enabled;
+  final bool _web;
+  final Future<int?> Function(String url, String body, Map<String, String> headers) _keepalive;
+  final bool Function(String url, String body) _beacon;
+  void Function()? _unhook;
+  String? _lastToken; // web: the last ID token, so a page-closing "leave" needs no await
   final Future<String?> Function(bool forceRefresh) _token;
   bool _forceRefresh = false, _refreshAttempted = false, _signingOut = false;
   Future<void> _tail = Future<void>.value();
@@ -72,12 +81,19 @@ class Presence with WidgetsBindingObserver {
       WidgetsBinding.instance.addObserver(this);
       AppNav.I.addListener(_onNav);
     } catch (_) {}
+    if (_web) {
+      // Browser tab: hidden → leave (the heartbeat timer stops), visible again → heartbeat; pagehide
+      // (tab / window closing) → leave that still gets out. Flutter's own lifecycle is not relied on.
+      _unhook ??= webLifecycleInstall(onVisibility: (visible) => visible ? _enterForeground() : _leave(), onPageHide: _leave);
+    }
     _enterForeground();
   }
 
   void stop() {
     if (!_started) return;
     _started = false;
+    _unhook?.call();
+    _unhook = null;
     try {
       WidgetsBinding.instance.removeObserver(this);
       AppNav.I.removeListener(_onNav);
@@ -112,8 +128,40 @@ class Presence with WidgetsBindingObserver {
     _foreground = false;
     _timer?.cancel();
     _timer = null;
-    unawaited(_post('leave'));
+    if (_web) {
+      _leaveWeb();
+    } else {
+      unawaited(_post('leave'));
+    }
   }
+
+  /// Web: sent at once (no awaits) as a keep-alive fetch with the same headers as a heartbeat, so it
+  /// survives the page closing; if the browser has no keep-alive fetch, `sendBeacon` carries
+  /// `app_key` (and the token) in the body, because a beacon cannot set headers.
+  void _leaveWeb() {
+    if (!enabled || _signingOut) return;
+    try {
+      final b = body();
+      if (b == null) return;
+      final tok = _lastToken;
+      if (tok != null && tok.isNotEmpty) b['id_token'] = tok;
+      if (utf8.encode(jsonEncode(b)).length > 6144) b.remove('id_token');
+      final url = '$base/presence/leave';
+      final key = appKey.trim();
+      unawaited(
+        _keepalive(url, jsonEncode(b), {'Content-Type': 'application/json', if (key.isNotEmpty) 'X-App-Key': key}).then((status) {
+          if (status == null) {
+            if (key.isNotEmpty) b['app_key'] = key;
+            _beacon(url, jsonEncode(b));
+          }
+        }).catchError((Object _) {}),
+      );
+    } catch (_) {}
+  }
+
+  /// Test hook: what a closing page does.
+  @visibleForTesting
+  void debugLeave() => _leave();
 
   void _onNav() {
     if (!_foreground) return;
@@ -148,7 +196,7 @@ class Presence with WidgetsBindingObserver {
       'install_id': iid,
       if (uid != null && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(uid)) 'uid': uid,
       'screen': ?scr,
-      'platform': kIsWeb ? 'web' : 'android',
+      'platform': _web ? 'web' : 'android',
       if (RegExp(r'^[0-9A-Za-z.+_-]{1,24}$').hasMatch(kAppVersion)) 'app_version': kAppVersion,
     };
   }
@@ -171,6 +219,7 @@ class Presence with WidgetsBindingObserver {
       final force = _forceRefresh;
       _forceRefresh = false;
       final token = await _token(force).timeout(const Duration(seconds: 5));
+      _lastToken = token;
       if (token != null && token.isNotEmpty) b['id_token'] = token;
       if (utf8.encode(jsonEncode(b)).length > 6144) b.remove('id_token');
       if (kind == 'heartbeat') _lastScreen = b['screen'];

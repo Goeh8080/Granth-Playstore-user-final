@@ -132,9 +132,9 @@ class AdminSync {
 
   static const kMySince = 'granth-ai-my-since';
 
-  Future<String?> _idToken() async {
+  Future<String?> _idToken({bool forceRefresh = false}) async {
     try {
-      final t = await (_token ?? () => FirebaseBridge.I.googleIdToken())();
+      final t = await (_token ?? () => FirebaseBridge.I.googleIdToken(forceRefresh: forceRefresh))();
       return t == null || t.isEmpty ? null : t;
     } catch (_) {
       return null;
@@ -189,8 +189,7 @@ class AdminSync {
         if (context != null && context.isNotEmpty) 'context': context.length > 300 ? context.substring(0, 300) : context,
       };
       // Dec 13 contract: signed in → the admin sees who asked (Bearer Firebase ID token).
-      final tok = await _idToken();
-      final r = await _dio.post<String>(
+      Future<Response<String>> post(String? tok) => _dio.post<String>(
         '$base/ai/questions',
         data: jsonEncode(body),
         options: Options(
@@ -200,6 +199,13 @@ class AdminSync {
           headers: {if (appKey.isNotEmpty) 'X-App-Key': appKey, if (tok != null) 'Authorization': 'Bearer $tok'},
         ),
       );
+      final tok = await _idToken();
+      var r = await post(tok);
+      if (r.statusCode == 401 && tok != null) {
+        // §47: an expired / invalid ID token is 401 invalid_token: one retry with a refreshed token.
+        final fresh = await _idToken(forceRefresh: true);
+        if (fresh != null) r = await post(fresh);
+      }
       final s = r.statusCode ?? 0;
       if (s == 202 || s == 200 || s == 201) {
         final j = _json(r.data);

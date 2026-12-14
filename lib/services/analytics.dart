@@ -17,6 +17,7 @@ import 'remote_config.dart';
 import 'shelves.dart';
 import 'local_stats.dart';
 import 'storage.dart';
+import 'web_lifecycle.dart';
 import '../util/log.dart';
 
 /// Anonymous usage counts for the admin's dashboard (docs/AI.md → "Analytics").
@@ -32,12 +33,14 @@ import '../util/log.dart';
 /// and nothing is sent unless the remote config's `analytics_enabled` is on and this install is
 /// inside `analytics_sample`.
 class Analytics with WidgetsBindingObserver {
-  Analytics({Dio? dio, DateTime Function()? now, RemoteConfig Function()? config, String? url, bool? enabled, String? appKey})
+  Analytics({Dio? dio, DateTime Function()? now, RemoteConfig Function()? config, String? url, bool? enabled, String? appKey, bool? web, Future<int?> Function(String url, String body, Map<String, String> headers)? keepalive})
     : _dio = dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), sendTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8))),
       _now = now ?? DateTime.now,
       _cfg = config ?? (() => RemoteConfig.I),
       url = url ?? kEventsUrl,
       appKey = (appKey ?? kAppKey).trim(),
+      _web = web ?? kIsWeb,
+      _keepalive = keepalive ?? webKeepalivePost,
       enabledByBuild = enabled ?? !Platform.environment.containsKey('FLUTTER_TEST');
 
   static Analytics I = Analytics();
@@ -60,6 +63,10 @@ class Analytics with WidgetsBindingObserver {
   /// False under `flutter test` unless a test builds its own instance.
   final bool enabledByBuild;
 
+  final bool _web;
+  final Future<int?> Function(String url, String body, Map<String, String> headers) _keepalive;
+  bool _viaKeepalive = false; // web: this flush is for a hidden / closing tab
+  void Function()? _unhook;
   String? _iid;
   bool _started = false;
   bool _foreground = true;
@@ -237,6 +244,11 @@ class Analytics with WidgetsBindingObserver {
       if (enabled) _sessions++;
       _segStart = _now();
       _onNav();
+      if (_web) {
+        // Browser tab (CONTRACT §46): a web visit is short and its queue lives in memory only, so the
+        // counts go out when the tab is hidden (≥ 30 s counted) and always when the page closes.
+        _unhook ??= webLifecycleInstall(onVisibility: (v) => v ? _webShown() : webHidden(pageHide: false), onPageHide: () => webHidden(pageHide: true));
+      }
       // The first upload attempt waits a little: the first screen comes first.
       Timer(const Duration(seconds: 20), () => unawaited(flush(force: false)));
       unawaited(_loadDeviceKey());
@@ -272,6 +284,38 @@ class Analytics with WidgetsBindingObserver {
       }
     } catch (e) {
       log('analytics: lifecycle: $e');
+    }
+  }
+
+  void _webShown() {
+    if (_foreground) return;
+    _foreground = true;
+    _segStart = _now();
+    if (enabled) _sessions++;
+  }
+
+  /// Web tab hidden ([pageHide] false) or closing (true): stop timing and send what was counted with
+  /// a keep-alive request (it survives the page closing).
+  @visibleForTesting
+  void webHidden({required bool pageHide}) {
+    try {
+      if (_foreground) {
+        _closeSeg();
+        _foreground = false;
+      }
+      if (!enabled) return;
+      if (pageHide || _fgMs >= 30000) unawaited(_flushKeepalive());
+    } catch (e) {
+      log('analytics: webHidden: $e');
+    }
+  }
+
+  Future<void> _flushKeepalive() async {
+    _viaKeepalive = true;
+    try {
+      await flush(force: true);
+    } finally {
+      _viaKeepalive = false;
     }
   }
 
@@ -482,8 +526,8 @@ class Analytics with WidgetsBindingObserver {
     'app': kAppFull,
     'app_version': kAppVersion,
     'build': kBuildNumber,
-    'os': kIsWeb ? 'web' : 'android',
-    'platform': kIsWeb ? 'web' : 'android', // Dec 13 contract: admin panel Web card
+    'os': _web ? 'web' : 'android',
+    'platform': _web ? 'web' : 'android', // Dec 13 contract: admin panel Web card
     'sdk': DeviceProfile.I.sdk.clamp(0, 99),
     'cfg': _cfg().cfgVersion,
     'day': _day,
@@ -607,18 +651,25 @@ class Analytics with WidgetsBindingObserver {
         }
         // Web: browsers have no gzip encoder here; the same JSON goes uncompressed (platform: web).
         final raw = utf8.encode(jsonEncode(b));
-        final bytes = kIsWeb ? raw : gzip.encode(raw);
+        final bytes = _web ? raw : gzip.encode(raw);
         try {
-          final res = await _dio.post<void>(
-            url,
-            data: Uint8List.fromList(bytes),
-            options: Options(
-              headers: {'Content-Type': 'application/json', if (!kIsWeb) 'Content-Encoding': 'gzip', if (appKey.isNotEmpty) 'X-App-Key': appKey},
-              validateStatus: (_) => true,
-              responseType: ResponseType.plain,
-            ),
-          );
-          final code = res.statusCode ?? 0;
+          final int code;
+          if (_web && _viaKeepalive) {
+            // Tab hidden / closing: keep-alive fetch (credentials omitted); null = could not be sent.
+            code = await _keepalive(url, utf8.decode(raw), {'Content-Type': 'application/json', if (appKey.isNotEmpty) 'X-App-Key': appKey}) ?? 0;
+            if (code == 0) break;
+          } else {
+            final res = await _dio.post<void>(
+              url,
+              data: Uint8List.fromList(bytes),
+              options: Options(
+                headers: {'Content-Type': 'application/json', if (!_web) 'Content-Encoding': 'gzip', if (appKey.isNotEmpty) 'X-App-Key': appKey},
+                validateStatus: (_) => true,
+                responseType: ResponseType.plain,
+              ),
+            );
+            code = res.statusCode ?? 0;
+          }
           if (code == 204 || (code >= 200 && code < 300) || (code >= 400 && code < 500 && code != 429)) {
             _queue.removeAt(0); // accepted, or refused for its content: never resend
           } else {

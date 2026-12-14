@@ -299,7 +299,7 @@ jobs:
   # Dec 13: the same repo also builds the WEB app (Granth-Web merged in) and deploys it to
   # Firebase Hosting (granth-management, live channel → granth-management.web.app /
   # granth.wnmsolutions.com). Separate job: never blocks the Android / Windows files above.
-  # Web-only behaviour is chosen in code with kIsWeb (no tracking, Google popup login,
+  # Web-only behaviour is chosen in code with kIsWeb (usage tracking with platform:web, Google popup login,
   # iframe PDFs / YouTube, Worker CORS proxy). The Firebase web config comes from secrets.
   web:
     runs-on: ubuntu-latest
@@ -321,9 +321,17 @@ jobs:
           FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          APP_KEY: ${{ secrets.APP_KEY }}
         run: |
           set +x
-          flutter build web --release --no-source-maps \
+          # Usage tracking (CONTRACT §46): /presence/* needs X-App-Key, so the web build gets the same
+          # APP_KEY secret as the Android build (an identifier, compiled in; never printed).
+          appkey_args=""
+          if [ -n "$APP_KEY" ]; then
+            printf '{"APP_KEY":"%s"}' "$APP_KEY" > "$RUNNER_TEMP/dd.json"
+            appkey_args="--dart-define-from-file=$RUNNER_TEMP/dd.json"
+          fi
+          flutter build web --release --no-source-maps $appkey_args \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
             --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \

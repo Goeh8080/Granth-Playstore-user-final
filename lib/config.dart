@@ -22,11 +22,11 @@ const String kLegalUpdated = '25 अक्टूबर 2026';
 /// version read from the installed package when it is available).
 const String kAppVersion = '1.0.0';
 
-/// The app's build number (the `+2` of 1.0.0+2). The remote config's `min_app` is compared to it.
-const int kBuildNumber = 2;
+/// The app's build number (the `+3` of 1.0.0+3). The remote config's `min_app` is compared to it.
+const int kBuildNumber = 3;
 
 /// Same as pubspec.yaml's `version:` — sent with analytics batches.
-const String kAppFull = '1.0.0+2';
+const String kAppFull = '1.0.0+3';
 
 /// The admin server (public config + anonymous usage counts). See docs/AI.md / docs/REMOTE.md.
 const String kConfigUrl = String.fromEnvironment('CONFIG_URL', defaultValue: 'https://granth-admin.vedpuran8090.workers.dev/config.json');

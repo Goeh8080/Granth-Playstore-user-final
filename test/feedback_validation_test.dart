@@ -89,7 +89,7 @@ void main() {
     final adapter = _FailAdapter();
     final client = FeedbackClient(dio: Dio()..httpClientAdapter = adapter, base: 'https://example.test');
     await client.saveDraft(const FeedbackDraft(name: 'राम', message: 'सुझाव', rating: 4));
-    final err = await client.submit(name: 'राम', message: 'सुझाव', rating: 4, appVersion: '1.0.0+2');
+    final err = await client.submit(name: 'राम', message: 'सुझाव', rating: 4, appVersion: '1.0.0+3');
     expect(err, isNotNull);
     expect(err, contains('ड्राफ़्ट'));
     final d = client.loadDraft();
@@ -111,10 +111,10 @@ void main() {
   });
 
   test('name is optional; message and rating are required and length-capped', () async {
-    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: '', rating: 5, appVersion: '1.0.0+2'), 'कृपया अपना संदेश लिखें');
-    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'x' * 2001, rating: 5, appVersion: '1.0.0+2'), 'संदेश 2000 अक्षरों से छोटा लिखें');
-    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: 'n' * 81, message: 'ok', rating: 5, appVersion: '1.0.0+2'), 'नाम 80 अक्षरों से छोटा लिखें');
-    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'ok', rating: 0, appVersion: '1.0.0+2'), 'कृपया 1 से 5 तक रेटिंग दें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: '', rating: 5, appVersion: '1.0.0+3'), 'कृपया अपना संदेश लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'x' * 2001, rating: 5, appVersion: '1.0.0+3'), 'संदेश 2000 अक्षरों से छोटा लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: 'n' * 81, message: 'ok', rating: 5, appVersion: '1.0.0+3'), 'नाम 80 अक्षरों से छोटा लिखें');
+    expect(await FeedbackClient(dio: Dio()..httpClientAdapter = _FailAdapter(), base: 'https://example.test').submit(name: '', message: 'ok', rating: 0, appVersion: '1.0.0+3'), 'कृपया 1 से 5 तक रेटिंग दें');
   });
 
   test('maps live Worker error codes to Hindi; no 401', () {
@@ -138,12 +138,12 @@ void main() {
     final adapter = _StatusAdapter(201, '{"ok":true,"id":"t1","has_image":false,"uid_verified":false}');
     final client = FeedbackClient(dio: Dio()..httpClientAdapter = adapter, base: 'https://example.test');
     await client.saveDraft(const FeedbackDraft(message: 'टेस्ट सुझाव', rating: 5));
-    final err = await client.submit(name: '', message: 'टेस्ट सुझाव', rating: 5, appVersion: '1.0.0+2');
+    final err = await client.submit(name: '', message: 'टेस्ट सुझाव', rating: 5, appVersion: '1.0.0+3');
     expect(err, isNull);
     expect(adapter.lastFields.containsKey('name'), isFalse);
     expect(adapter.lastFields['message'], 'टेस्ट सुझाव');
     expect(adapter.lastFields['rating'], '5');
-    expect(adapter.lastFields['app_version'], '1.0.0+2');
+    expect(adapter.lastFields['app_version'], '1.0.0+3');
     expect(client.loadDraft().isEmpty, isTrue);
   });
 }

@@ -25,7 +25,7 @@ void main() {
     expect(a.apkUrl, isNull, reason: 'non-https APK links are dropped');
     expect(a.playUrl, 'https://play.google.com/x');
     expect(a.force, isFalse, reason: 'force only when exactly true');
-    final b = parseAppUpdate({'latest_version': '1.0.0', 'latest_build': 3, 'apk_url': 'https://x.dev/a.apk', 'force': true})!;
+    final b = parseAppUpdate({'latest_version': '1.0.0', 'latest_build': 4, 'apk_url': 'https://x.dev/a.apk', 'force': true})!;
     expect(b.isNewer, isTrue, reason: 'same name, higher build');
     expect(b.message, isNotEmpty);
     expect(parseAppUpdate({'latest_version': '1.0.0'})!.isNewer, isFalse); // the installed version

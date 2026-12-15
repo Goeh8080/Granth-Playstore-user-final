@@ -692,15 +692,20 @@ class FirebaseBridge extends ChangeNotifier {
       log('firebase: web config missing (build without --dart-define values)');
       return;
     }
+    // Dec 15 (t715u): CI passes every --dart-define even when a secret is empty, and an empty
+    // value does NOT fall back to String.fromEnvironment's defaultValue. An empty authDomain made
+    // signInWithPopup fail with auth/auth-domain-config-required, so each public, non-secret
+    // part of the web config now falls back to the granth-management defaults here.
+    final project = kFbProjectId.isEmpty ? 'granth-management' : kFbProjectId;
     try {
       await Firebase.initializeApp(
-        options: const FirebaseOptions(
+        options: FirebaseOptions(
           apiKey: kFbApiKey,
           appId: kFbAppId,
-          messagingSenderId: kFbSenderId,
-          projectId: kFbProjectId,
-          authDomain: kFbAuthDomain,
-          storageBucket: kFbStorageBucket,
+          messagingSenderId: kFbSenderId.isEmpty ? '386256348529' : kFbSenderId,
+          projectId: project,
+          authDomain: kFbAuthDomain.isEmpty ? '$project.firebaseapp.com' : kFbAuthDomain,
+          storageBucket: kFbStorageBucket.isEmpty ? '$project.firebasestorage.app' : kFbStorageBucket,
         ),
       ).timeout(const Duration(seconds: 8));
       ready = true;
@@ -751,8 +756,10 @@ class FirebaseBridge extends ChangeNotifier {
       await _setAccount(AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? ''));
       return null;
     } on FirebaseAuthException catch (e) {
-      log('firebase auth sign-in failed: ${e.code}');
+      log('firebase auth sign-in failed: ${e.code} ${e.message ?? ''}');
       if (e.code == 'popup-closed-by-user' || e.code == 'cancelled-popup-request') return error = 'लॉगिन रद्द हो गया।';
+      if (e.code == 'network-request-failed') return error = 'इंटरनेट नहीं मिला — कनेक्शन जाँचकर दोबारा प्रयास करें।';
+      if (e.code == 'web-storage-unsupported') return error = 'ब्राउज़र ने storage/cookies रोकी हैं (private mode?) — सामान्य टैब में खोलकर दोबारा प्रयास करें।';
       if (e.code == 'popup-blocked') return error = 'ब्राउज़र ने popup रोक दिया है — popup की अनुमति दें और दोबारा कोशिश करें।';
       if (e.code == 'unauthorized-domain') return error = 'यह वेबसाइट अभी Firebase में जोड़ी नहीं गई है (Authorized domains)।';
       return error = 'लॉगिन नहीं हो सका (${e.code})। कृपया दोबारा प्रयास करें।';

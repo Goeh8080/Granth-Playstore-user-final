@@ -21,11 +21,11 @@ void main() {
     RemoteConfig.I.debugReset();
   });
 
-  test('version 1.0.0+2 everywhere', () {
+  test('version 1.0.0+3 everywhere', () {
     expect(kAppVersion, '1.0.0');
-    expect(kBuildNumber, 2);
-    expect(kAppFull, '1.0.0+2');
-    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 1.0.0+2'));
+    expect(kBuildNumber, 3);
+    expect(kAppFull, '1.0.0+3');
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 1.0.0+3'));
     final wf = File('.github/workflows/android-apk.yml').readAsStringSync();
     expect(wf, contains('name: Playstore - 1.0.0'));
     expect(wf, contains('Playstore-1.0.0.aab'));

@@ -1,6 +1,6 @@
 # User app handbook (Android + Windows + Web, one repo)
 
-Last updated: 13 Dec 2026. Repo: `Goeh8080/Granth-Playstore-user-final` (branch `main`). Version stays **1.0.0+2**.
+Last updated: 13 Dec 2026. Repo: `Goeh8080/Granth-Playstore-user-final` (branch `main`). Version is **1.0.0+3** (versionCode 2 was already used on Play Console).
 
 ## One repo, one workflow, three platforms
 - A single GitHub Actions workflow (`.github/workflows/android-apk.yml`) builds **Android APK (arm64) + AAB**, the **Windows single-launcher Setup exe** and the **Web** bundle from the same source. Nothing is built on a developer machine.

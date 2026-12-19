@@ -1,11 +1,14 @@
-/// A tiny markdown renderer for the AI answers and the legal pages. It knows only what those need:
+/// A tiny markdown renderer for the AI answers and the legal pages. Supports:
 /// `#`/`##`/`###` headings, `-`/`*`/`•` bullets, `1.` numbered items, paragraphs, `**bold**`
-/// (and `__bold__`), `` `code` `` (shown plain). No images, no links, no HTML: whatever else the
-/// AI writes shows as ordinary text, never as markup.
+/// (and `__bold__`), `[label](url)` clickable links (granth deep links open directly in-app),
+/// and `\`code\`` (shown plain).
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/file_actions.dart';
+import '../state/router.dart';
 import '../theme/colors.dart';
 
 enum MdKind { paragraph, heading, bullet, number }
@@ -18,6 +21,23 @@ class MdBlock {
   final int number; // 1-based item number
   @override
   String toString() => '$kind($text)';
+}
+
+/// Opens a Granth deep link (`granth://…`, `https://granth.wnmsolutions.com/…`,
+/// `https://granth-management.web.app/…`) directly inside the app; falls back to
+/// the external browser for any other URL.
+void openAppOrExternalUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return;
+  final uri = Uri.tryParse(trimmed);
+  if (uri != null) {
+    final hash = hashFromLink(uri);
+    if (hash != null) {
+      AppNav.I.openLink(hash);
+      return;
+    }
+  }
+  FileActions.openUrl(trimmed);
 }
 
 final RegExp _headRe = RegExp(r'^\s{0,3}(#{1,6})\s+(.*)$');
@@ -67,17 +87,45 @@ List<MdBlock> parseMarkdown(String src) {
   return out;
 }
 
-final RegExp _boldRe = RegExp(r'\*\*(.+?)\*\*|__(.+?)__', dotAll: true);
+final RegExp _inlineRe = RegExp(
+  r'\[([^\]\n]+)\]\(((?:https?://|granth://)[^\s)]+)\)|\*\*(.+?)\*\*|__(.+?)__',
+  dotAll: true,
+);
 
-/// Inline spans: bold stays bold, a stray `**` / backtick is dropped.
-TextSpan inlineSpan(String text, TextStyle base, {TextStyle? bold}) {
+/// Inline spans: bold stays bold, `[label](url)` becomes a clickable link (in-app for Granth links),
+/// and stray `**` / backticks are dropped.
+TextSpan inlineSpan(
+  String text,
+  TextStyle base, {
+  TextStyle? bold,
+  void Function(String url)? onLinkTap,
+}) {
   final b = bold ?? base.copyWith(fontWeight: FontWeight.w700, color: GColors.maroon);
+  final linkStyle = base.copyWith(
+    color: GColors.saffronDark,
+    fontWeight: FontWeight.w600,
+    decoration: TextDecoration.underline,
+    decorationColor: GColors.saffronDark,
+  );
   final kids = <InlineSpan>[];
   var i = 0;
   String clean(String s) => s.replaceAll('`', '').replaceAll('**', '');
-  for (final m in _boldRe.allMatches(text)) {
+  for (final m in _inlineRe.allMatches(text)) {
     if (m.start > i) kids.add(TextSpan(text: clean(text.substring(i, m.start))));
-    kids.add(TextSpan(text: clean(m.group(1) ?? m.group(2)!), style: b));
+    final linkLabel = m.group(1);
+    final linkUrl = m.group(2);
+    if (linkLabel != null && linkUrl != null) {
+      final tap = onLinkTap;
+      kids.add(
+        TextSpan(
+          text: clean(linkLabel),
+          style: linkStyle,
+          recognizer: tap == null ? null : (TapGestureRecognizer()..onTap = () => tap(linkUrl)),
+        ),
+      );
+    } else {
+      kids.add(TextSpan(text: clean(m.group(3) ?? m.group(4)!), style: b));
+    }
     i = m.end;
   }
   if (i < text.length) kids.add(TextSpan(text: clean(text.substring(i))));
@@ -107,11 +155,21 @@ String markdownPlain(String src) {
 
 /// Blocks on screen. Wrap in a `SelectionArea` to make the text selectable.
 class LightMarkdown extends StatelessWidget {
-  const LightMarkdown(this.text, {super.key, this.size = 16, this.color = GColors.text, this.height = 1.65});
+  const LightMarkdown(
+    this.text, {
+    super.key,
+    this.size = 16,
+    this.color = GColors.text,
+    this.height = 1.65,
+    this.onLinkTap,
+  });
   final String text;
   final double size;
   final Color color;
   final double height;
+  final void Function(String url)? onLinkTap;
+
+  void _handleLink(String url) => (onLinkTap ?? openAppOrExternalUrl)(url);
 
   @override
   Widget build(BuildContext context) {
@@ -130,13 +188,13 @@ class LightMarkdown extends StatelessWidget {
     switch (b.kind) {
       case MdKind.heading:
         final s = b.level == 1 ? size + 4 : (b.level == 2 ? size + 2 : size + 0.5);
-        return Text.rich(inlineSpan(b.text, GText.sans(size: s, weight: FontWeight.w700, color: GColors.maroon, height: 1.4)));
+        return Text.rich(inlineSpan(b.text, GText.sans(size: s, weight: FontWeight.w700, color: GColors.maroon, height: 1.4), onLinkTap: _handleLink));
       case MdKind.bullet:
         return _item('•', b.text, base);
       case MdKind.number:
         return _item('${b.number}.', b.text, base);
       case MdKind.paragraph:
-        return Text.rich(inlineSpan(b.text, base));
+        return Text.rich(inlineSpan(b.text, base, onLinkTap: _handleLink));
     }
   }
 
@@ -144,7 +202,7 @@ class LightMarkdown extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: mark.length > 2 ? 30 : 22, child: Text(mark, style: base.copyWith(color: GColors.saffronDark, fontWeight: FontWeight.w700))),
-          Expanded(child: Text.rich(inlineSpan(t, base))),
+          Expanded(child: Text.rich(inlineSpan(t, base, onLinkTap: _handleLink))),
         ],
       );
 }

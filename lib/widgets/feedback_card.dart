@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/feedback.dart';
+import '../services/feedback_replies.dart';
 import '../services/firebase_bridge.dart';
 import '../state/toast.dart';
 import '../theme/colors.dart';
@@ -42,6 +43,9 @@ class _FeedbackDashCardState extends State<FeedbackDashCard> {
     }
     _name.addListener(_persist);
     _message.addListener(_persist);
+    if (FirebaseBridge.I.signedIn) {
+      FeedbackReplyService.I.loadHistory();
+    }
   }
 
   @override
@@ -223,6 +227,79 @@ class _FeedbackDashCardState extends State<FeedbackDashCard> {
                       ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : Text('भेजें', style: GText.sans(size: 16, weight: FontWeight.w800, color: Colors.white)),
                 ),
+              ),
+              ListenableBuilder(
+                listenable: Listenable.merge([FirebaseBridge.I, FeedbackReplyService.I]),
+                builder: (context, _) {
+                  if (!FirebaseBridge.I.signedIn) return const SizedBox.shrink();
+                  final svc = FeedbackReplyService.I;
+                  final replied = svc.history;
+                  if (replied.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 16),
+                      const Divider(color: GColors.creamDark, height: 1),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'मेरे फ़ीडबैक और जवाब',
+                              style: GText.sans(size: 14, weight: FontWeight.w700, color: GColors.maroon),
+                            ),
+                          ),
+                          if (svc.unreadReplies > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: GColors.maroon, borderRadius: BorderRadius.circular(10)),
+                              child: Text(
+                                '${svc.unreadReplies} नया',
+                                style: GText.sans(size: 11.5, weight: FontWeight.w700, color: Colors.white),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      for (final item in replied.take(10))
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: GColors.cream,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: GColors.creamDark),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(item.message, style: GText.sans(size: 13.5, color: GColors.text)),
+                              if (item.hasReply) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: GColors.gold.withValues(alpha: 0.45)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Admin का जवाब:', style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.maroon)),
+                                      const SizedBox(height: 2),
+                                      Text(item.adminReply, style: GText.sans(size: 13.5, color: GColors.text)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ]),
           ),

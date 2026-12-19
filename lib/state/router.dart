@@ -315,13 +315,23 @@ class AppNav extends ChangeNotifier {
 /// so /open and /open/… links of any host open (query or #/route).
 /// Dec 13: `https://granth.wnmsolutions.com/open?…` is the one link of Android and web.
 bool _isOpenPath(Uri u) => u.path == '/open' || u.path.startsWith('/open/');
+bool _isRootPath(Uri u) => u.path.isEmpty || u.path == '/' || u.path == '/index.html';
 
 String? hashFromLink(Uri u) {
   final web = kIsWeb;
-  final linkPath = _isOpenPath(u);
-  final ok = (u.scheme == 'granth') || ((u.scheme == 'https' || u.scheme == 'http') && linkPath && (web || kShareHosts.contains(u.host.toLowerCase())));
-  if (!ok) return null;
+  final isOpen = _isOpenPath(u);
+  final isRoot = _isRootPath(u);
+  final hostOk = web || kShareHosts.contains(u.host.toLowerCase());
   final q = u.queryParameters;
+  final hasTarget =
+      (q['topic'] ?? '').isNotEmpty ||
+      (q['granth'] ?? '').isNotEmpty ||
+      (q['id'] ?? '').isNotEmpty ||
+      u.fragment.startsWith('/');
+  final ok =
+      (u.scheme == 'granth') ||
+      ((u.scheme == 'https' || u.scheme == 'http') && hostOk && (isOpen || (isRoot && hasTarget)));
+  if (!ok) return null;
   if ((q['topic'] ?? '').isNotEmpty) return '#/pramans?topic=${q['topic']}';
   if ((q['granth'] ?? '').isNotEmpty) return '#/pramans?granth=${q['granth']}';
   if ((q['id'] ?? '').isNotEmpty) return '#/pramans?id=${q['id']}';

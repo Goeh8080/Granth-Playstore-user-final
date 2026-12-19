@@ -1,4 +1,4 @@
-name: Playstore - 1.0.0
+name: Playstore - 1.0.3
 
 on:
   push:
@@ -131,8 +131,8 @@ jobs:
           "$BT/aapt2" dump badging dist/granth-arm64-v8a.apk > "$RUNNER_TEMP/badging.txt"
           badge="$(grep -m1 '^package:' "$RUNNER_TEMP/badging.txt")"
           echo "$badge"
-          echo "$badge" | grep -q "name='$EXPECTED_PACKAGE' versionCode='3' versionName='1.0.0'" \
-            || { echo "::error::APK package/version is not $EXPECTED_PACKAGE 3 / 1.0.0"; exit 1; }
+          echo "$badge" | grep -q "name='$EXPECTED_PACKAGE' versionCode='3' versionName='1.0.3'" \
+            || { echo "::error::APK package/version is not $EXPECTED_PACKAGE 3 / 1.0.3"; exit 1; }
 
       - name: Play Console checks on the AAB
         if: env.DO_SIGN == 'true'
@@ -176,7 +176,7 @@ jobs:
           done || fail "provider authority outside $EXPECTED_PACKAGE"
           echo "all provider authorities under $EXPECTED_PACKAGE"
           [ "$vc" = "3" ] || fail "versionCode $vc != 3"
-          [ "$vn" = "1.0.0" ] || fail "versionName $vn != 1.0.0"
+          [ "$vn" = "1.0.3" ] || fail "versionName $vn != 1.0.3"
           if grep -E 'uses-permission[^>]*(AD_ID|ACCESS_ADSERVICES_)' "$M"; then fail "AD_ID / ADSERVICES permission in merged manifest"; fi
           echo "no AD_ID / ACCESS_ADSERVICES_* permissions"
           if grep -q 'android:debuggable="true"' "$M"; then fail "debuggable=true in manifest"; fi
@@ -200,24 +200,24 @@ jobs:
           rm -f "$RUNNER_TEMP/check.apks"
           echo "bundletool validate + build-apks OK"
           # Direct (unzipped) copies: the browser download is the .aab / .apk itself, not a zip.
-          cp "$AAB" "dist/Playstore-1.0.0.aab"
-          cp dist/granth-arm64-v8a.apk "dist/Playstore-1.0.0-arm64.apk"
+          cp "$AAB" "dist/Playstore-1.0.3.aab"
+          cp dist/granth-arm64-v8a.apk "dist/Playstore-1.0.3-arm64.apk"
 
       # t408: exactly TWO artifacts, each the bare file (upload-artifact v7 archive:false, no
-      # zip, no side files): Playstore-1.0.0-arm64.apk (install on a phone) and
-      # Playstore-1.0.0.aab (upload to Play Console). The old zipped granth-flutter-* copies
+      # zip, no side files): Playstore-1.0.3-arm64.apk (install on a phone) and
+      # Playstore-1.0.3.aab (upload to Play Console). The old zipped granth-flutter-* copies
       # are gone (nothing depended on them).
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         with:
-          path: dist/Playstore-1.0.0.aab
+          path: dist/Playstore-1.0.3.aab
           archive: false
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         with:
-          path: dist/Playstore-1.0.0-arm64.apk
+          path: dist/Playstore-1.0.3-arm64.apk
           archive: false
           if-no-files-found: error
 
@@ -237,14 +237,14 @@ jobs:
           fi
           flutter build apk --release --split-per-abi --target-platform android-x64 $args
           mkdir -p emu
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk emu/Emulator-x86_64-1.0.0.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk emu/Emulator-x86_64-1.0.3.apk
           rm -f "$RUNNER_TEMP/dd.json"
 
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         continue-on-error: true
         with:
-          path: emu/Emulator-x86_64-1.0.0.apk
+          path: emu/Emulator-x86_64-1.0.3.apk
           archive: false
           if-no-files-found: warn
 

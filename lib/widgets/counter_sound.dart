@@ -6,12 +6,12 @@ import 'package:flutter/foundation.dart';
 
 import 'naam_counter.dart';
 
-/// Pre-loaded, low-latency click/bell for the Counter button.
+/// Pre-loaded, low-latency wooden tap click for the Counter button.
 ///
-/// A small [AudioPool] keeps players warm so rapid taps have no start-up lag
-/// and can overlap slightly. No-ops under `flutter test` unless [debugPlay]
-/// is set. Honours the persisted speaker toggle ([NaamCounter.soundOn],
-/// default on).
+/// Uses an [AudioPool] on both Android and Web so rapid taps have no start-up
+/// lag and can overlap cleanly without ducking background audio. No-ops under
+/// `flutter test` unless [debugPlay] is set. Honours the persisted speaker
+/// toggle ([NaamCounter.soundOn], default on).
 class CounterSound {
   CounterSound._();
   static final CounterSound I = CounterSound._();
@@ -29,7 +29,7 @@ class CounterSound {
 
   /// Warm the pool as soon as the Counter page is on screen.
   Future<void> ensureLoaded() async {
-    if (_inTest || kIsWeb) return;
+    if (_inTest) return;
     _loading ??= _open();
     try {
       await _loading;
@@ -39,15 +39,27 @@ class CounterSound {
   }
 
   Future<void> _open() async {
+    final ctx = kIsWeb
+        ? null
+        : AudioContext(
+            android: const AudioContextAndroid(
+              isSpeakerphoneOn: false,
+              stayAwake: false,
+              contentType: AndroidContentType.sonification,
+              usageType: AndroidUsageType.assistanceSonification,
+              audioFocus: AndroidAudioFocus.none,
+            ),
+          );
     _pool = await AudioPool.create(
       source: AssetSource(assetPath),
       maxPlayers: 4,
       minPlayers: 1,
-      playerMode: PlayerMode.lowLatency,
+      playerMode: kIsWeb ? PlayerMode.mediaPlayer : PlayerMode.lowLatency,
+      audioContext: ctx,
     );
   }
 
-  /// Play one tick if sound is on. Never throws, never blocks the count.
+  /// Play one crisp tap tick if sound is on. Never throws, never blocks the count.
   void play() {
     try {
       if (!NaamCounter.I.soundOn) return;
@@ -63,7 +75,11 @@ class CounterSound {
   Future<void> _playLive() async {
     try {
       await ensureLoaded();
-      await _pool?.start(volume: 0.6);
-    } catch (_) {}
+      await _pool?.start(volume: 1.0);
+    } catch (_) {
+      // Fallback: recreate pool once if the underlying player was released.
+      _pool = null;
+      _loading = null;
+    }
   }
 }

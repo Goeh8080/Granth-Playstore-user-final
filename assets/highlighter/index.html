@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
 <title>Photo Merger & Highlighter</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;700&family=Hind:wght@400;700&family=Kalam:wght@400;700&family=Laila:wght@400;700&family=Modak&family=Montserrat:wght@400;700&family=Mukta:wght@400;700&family=Noto+Sans+Devanagari:wght@400;700&family=Oswald:wght@400;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;700&family=Roboto:wght@400;700&family=Rozha+One&family=Tiro+Devanagari+Hindi&family=Yatra+One&display=swap">
 <style>
 :root {
   --bg-main: #0f1115;
@@ -158,7 +159,7 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
 .grid-opts { display: none; gap: 5px; margin-top: 5px; background: var(--bg-card-alt); padding: 8px; border-radius: 8px; flex-direction: column; }
 .border-setting { display: flex; align-items: center; gap: 6px; background: var(--bg-input); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color); }
 
-.hl-toolbar { display:none; background:var(--bg-header); padding:10px 15px; border-top:1px solid var(--border-color); gap:10px; flex-direction:column; max-height: 280px; overflow-y: auto; z-index:1001; transition: max-height 0.3s ease; }
+.hl-toolbar { display:none; background:var(--bg-header); padding:10px 15px; border-top:1px solid var(--border-color); gap:10px; flex-direction:column; max-height: 310px; overflow-y: auto; z-index:1001; transition: max-height 0.3s ease; }
 .hl-top-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .hl-bottom-row { display: flex; width: 100%; align-items: center; gap: 8px; flex-wrap: wrap; }
 .color-circle { width:22px; height:22px; border-radius:50%; border:2px solid #fff; cursor:pointer; box-sizing:border-box; }
@@ -250,9 +251,27 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
 
 #textOverlayInput {
   position: absolute; display: none; background: #ffffff;
-  color: #000000; border: 2px solid #007bff; outline: none; font-family: sans-serif;
+  color: #000000; border: 2px solid #007bff; outline: none; font-family: "Noto Sans Devanagari", sans-serif;
   resize: none; z-index: 99999; padding: 6px; line-height: 1.2; box-shadow: 0 4px 15px rgba(0,0,0,0.6);
   border-radius: 4px; white-space: pre-wrap; pointer-events: auto; font-weight: bold;
+}
+
+.text-style-bar {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  background: var(--bg-card-alt); padding: 4px 8px; border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+.text-style-bar input[type="number"] {
+  width: 66px; padding: 3px 6px; font-size: 12px; text-align: center;
+}
+.text-style-bar select {
+  padding: 3px 6px; font-size: 12px; max-width: 195px;
+}
+.bold-toggle-btn {
+  padding: 3px 10px; font-size: 12px; font-weight: bold;
+}
+.bold-toggle-btn.is-bold {
+  background: #007bff !important; color: #fff !important; border-color: #6ea8ff !important;
 }
 
 #galleryModal { z-index: 2800; background: var(--bg-main); }
@@ -408,6 +427,38 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
           <option value="text">✍️ Add Text</option>
           <option value="select">Select & Transform</option>
         </select>
+      </div>
+
+      <div class="hl-hide-on-collapse text-style-bar" id="textStyleControls">
+        <span style="font-size:11px; color:var(--text-sub)">Text Size:</span>
+        <input type="number" id="textSizeInput" min="6" max="300" value="24" title="Size likh kar Enter dabayein" onkeydown="onTextSizeKeyDown(event)" oninput="applyTextSizeValue(this.value)">
+        <select id="fontFamilySelect" onchange="applyTextFontChange(this.value)" title="Hindi & English Fonts">
+          <optgroup label="Hindi Fonts (10)">
+            <option value='"Noto Sans Devanagari", sans-serif'>1. Noto Sans Devanagari (Hindi)</option>
+            <option value='"Hind", sans-serif'>2. Hind (Hindi)</option>
+            <option value='"Tiro Devanagari Hindi", serif'>3. Tiro Devanagari Hindi</option>
+            <option value='"Yatra One", cursive'>4. Yatra One (Hindi)</option>
+            <option value='"Rozha One", serif'>5. Rozha One (Hindi)</option>
+            <option value='"Kalam", cursive'>6. Kalam (Hindi)</option>
+            <option value='"Mukta", sans-serif'>7. Mukta (Hindi)</option>
+            <option value='"Baloo 2", cursive'>8. Baloo 2 (Hindi)</option>
+            <option value='"Laila", serif'>9. Laila (Hindi)</option>
+            <option value='"Modak", cursive'>10. Modak (Hindi)</option>
+          </optgroup>
+          <optgroup label="English Fonts (10)">
+            <option value='Arial, sans-serif'>Arial (English)</option>
+            <option value='Georgia, serif'>Georgia (English)</option>
+            <option value='"Times New Roman", serif'>Times New Roman (English)</option>
+            <option value='Verdana, sans-serif'>Verdana (English)</option>
+            <option value='"Courier New", monospace'>Courier New (English)</option>
+            <option value='"Poppins", sans-serif'>Poppins (English)</option>
+            <option value='"Roboto", sans-serif'>Roboto (English)</option>
+            <option value='"Montserrat", sans-serif'>Montserrat (English)</option>
+            <option value='"Playfair Display", serif'>Playfair Display (English)</option>
+            <option value='"Oswald", sans-serif'>Oswald (English)</option>
+          </optgroup>
+        </select>
+        <button type="button" id="btnTextBold" class="bold-toggle-btn is-bold" onclick="toggleTextBold()" title="Bold Text">B</button>
       </div>
 
       <div class="hl-hide-on-collapse" style="display:flex; gap:5px; align-items:center;">
@@ -875,7 +926,6 @@ async function editGalleryImage(id) {
             subImg.displaySrc = subImgData.displaySrc || subImg.src;
             subImg.savedPts = subImgData.savedPts || null;
             subImg.rotation = subImgData.rotation || 0;
-            // FIXED: Prevent duplicate shapes/layers buildup on reloading edit state
             subImg.hlShapes = subImgData.hlShapes ? JSON.parse(JSON.stringify(subImgData.hlShapes)) : [];
             subImg.hlRedoStack = subImgData.hlRedoStack ? JSON.parse(JSON.stringify(subImgData.hlRedoStack)) : [];
             subImg.ocrWords = subImgData.ocrWords || [];
@@ -1136,6 +1186,89 @@ baseSolidColors.forEach(c => {
 
 let selectedColor = computedColorsList[0].value;
 let isHlToolbarCollapsed = false;
+
+/* TEXT FONT, SIZE & BOLD STATE */
+let currentTextFontFamily = '"Noto Sans Devanagari", sans-serif';
+let currentTextBold = true;
+
+function syncTextStyleControls(shape) {
+  const sizeInput = document.getElementById("textSizeInput");
+  const fontSelect = document.getElementById("fontFamilySelect");
+  const boldBtn = document.getElementById("btnTextBold");
+
+  const sz = shape ? (shape.fontSize || 24) : (parseInt(sizeInput.value) || 24);
+  const ff = shape ? (shape.fontFamily || currentTextFontFamily) : currentTextFontFamily;
+  const isBold = shape ? (shape.isBold !== undefined ? shape.isBold : true) : currentTextBold;
+
+  sizeInput.value = sz;
+  fontSelect.value = ff;
+  boldBtn.classList.toggle("is-bold", !!isBold);
+
+  textOverlayInput.style.fontFamily = ff;
+  textOverlayInput.style.fontWeight = isBold ? "bold" : "normal";
+}
+
+function applyTextSizeValue(val) {
+  let num = parseInt(val, 10);
+  if (isNaN(num)) return;
+  num = Math.max(6, Math.min(300, num));
+
+  if (activeTextShapeIndex >= 0 && origImgObj && origImgObj.hlShapes && origImgObj.hlShapes[activeTextShapeIndex]) {
+    origImgObj.hlShapes[activeTextShapeIndex].fontSize = num;
+    drawScan();
+  } else if (selectedShapeIndex >= 0 && origImgObj && origImgObj.hlShapes && origImgObj.hlShapes[selectedShapeIndex]) {
+    const sh = origImgObj.hlShapes[selectedShapeIndex];
+    if (sh.type === 'text') {
+      sh.fontSize = num;
+      drawScan();
+    }
+  }
+}
+
+function onTextSizeKeyDown(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    applyTextSizeValue(e.target.value);
+    if (activeTextShapeIndex >= 0) {
+      textOverlayInput.focus();
+    }
+    showToast("Text size updated!");
+  }
+}
+
+function applyTextFontChange(fontVal) {
+  currentTextFontFamily = fontVal;
+  textOverlayInput.style.fontFamily = fontVal;
+
+  const targetIdx = activeTextShapeIndex >= 0 ? activeTextShapeIndex : selectedShapeIndex;
+  if (targetIdx >= 0 && origImgObj && origImgObj.hlShapes && origImgObj.hlShapes[targetIdx]) {
+    const sh = origImgObj.hlShapes[targetIdx];
+    if (sh.type === 'text') {
+      if (!origImgObj.hlRedoStack) origImgObj.hlRedoStack = [];
+      origImgObj.hlRedoStack.push({ action: 'edit', index: targetIdx, shape: JSON.parse(JSON.stringify(sh)) });
+      sh.fontFamily = fontVal;
+      drawScan();
+    }
+  }
+}
+
+function toggleTextBold() {
+  const targetIdx = activeTextShapeIndex >= 0 ? activeTextShapeIndex : selectedShapeIndex;
+  let nextBold = !currentTextBold;
+  if (targetIdx >= 0 && origImgObj && origImgObj.hlShapes && origImgObj.hlShapes[targetIdx]) {
+    const sh = origImgObj.hlShapes[targetIdx];
+    if (sh.type === 'text') {
+      if (!origImgObj.hlRedoStack) origImgObj.hlRedoStack = [];
+      origImgObj.hlRedoStack.push({ action: 'edit', index: targetIdx, shape: JSON.parse(JSON.stringify(sh)) });
+      nextBold = !(sh.isBold !== undefined ? sh.isBold : true);
+      sh.isBold = nextBold;
+    }
+  }
+  currentTextBold = nextBold;
+  document.getElementById("btnTextBold").classList.toggle("is-bold", currentTextBold);
+  textOverlayInput.style.fontWeight = currentTextBold ? "bold" : "normal";
+  drawScan();
+}
 
 function toggleHlToolbarShutter() {
   isHlToolbarCollapsed = !isHlToolbarCollapsed;
@@ -1427,6 +1560,7 @@ thicknessInput.oninput = () => {
     let shape = origImgObj.hlShapes[selectedShapeIndex];
     if (shape.type === 'text') {
       shape.fontSize = newSize;
+      document.getElementById("textSizeInput").value = newSize;
     } else {
       shape.thickness = newSize;
     }
@@ -1535,7 +1669,7 @@ function drawThumbs(){
                        <button class="move-btn" onclick="moveImage(${i},1)">→</button>
                      </div>
                      <div class="thumb-actions">
-                       <span class="edit-btn" onclick="openScan(${i}, 'crop')">Scan</span>
+                       <span class="edit-btn" onclick="openScan(${i}, 'crop')">Crop Photo</span>
                        <span class="hl-btn-main" onclick="openScan(${i}, 'highlight')">Highlight</span>
                        <span class="scan-btn-main" onclick="applyPhotoCopyScan(${i})">Scan Photo</span>
                      </div>`;
@@ -1863,7 +1997,7 @@ let pts=[], drag=-1, dragEdgeMidIdx=-1, initialDragPts=null, scanImg, rotation=0
 
 let editorMode = 'crop'; 
 let modalEntryMode = 'crop';
-let isDrawingShape = false, shapeStartPt = null, shapeCurrentPt = null, currentLine = [];
+let isDrawingShape = false, hasDraggedEnoughForShape = false, shapeStartPt = null, shapeCurrentPt = null, currentLine = [];
 let previousDrawingShapeType = 'rect';
 
 let zoomScale = 1, panX = 0, panY = 0;
@@ -1922,6 +2056,7 @@ function openScan(i, type){
     rotation = (type === 'crop') ? (origImgObj.rotation || 0) : 0; 
     zoomScale = 1; panX = 0; panY = 0;
     selectedShapeIndex = -1;
+    syncTextStyleControls(null);
     scanModal.classList.add("open"); 
     resetScanCanvas(); 
     setEditorMode(type);
@@ -1951,6 +2086,7 @@ function showTextInputForShape(shapeIndex) {
   
   activeTextShapeIndex = shapeIndex;
   textOverlayInput.value = shape.textValue || "";
+  syncTextStyleControls(shape);
   
   const rect = scanCanvas.getBoundingClientRect();
   const sw = scanCanvas.width / dpr;
@@ -1972,7 +2108,9 @@ function showTextInputForShape(shapeIndex) {
   textOverlayInput.style.top = scrY + "px";
   textOverlayInput.style.width = scrW + "px";
   textOverlayInput.style.height = scrH + "px";
-  textOverlayInput.style.fontSize = (Math.max(12, (shape.fontSize || 16) * zoomScale)) + "px";
+  textOverlayInput.style.fontSize = (Math.max(12, (shape.fontSize || 24) * zoomScale)) + "px";
+  textOverlayInput.style.fontFamily = shape.fontFamily || currentTextFontFamily;
+  textOverlayInput.style.fontWeight = (shape.isBold !== undefined ? shape.isBold : true) ? "bold" : "normal";
   textOverlayInput.style.display = "block";
   textOverlayInput.focus();
 }
@@ -2022,9 +2160,9 @@ function updateLayerPanel() {
       if (s.thickness) {
         document.getElementById("brushThickness").value = s.thickness;
         document.getElementById("thicknessValue").textContent = s.thickness + "px";
-      } else if (s.type === 'text' && s.fontSize) {
-        document.getElementById("brushThickness").value = s.fontSize;
-        document.getElementById("thicknessValue").textContent = s.fontSize + "px";
+      }
+      if (s.type === 'text') {
+        syncTextStyleControls(s);
       }
 
       document.getElementById("layerBlendMode").value = s.blendMode || "multiply";
@@ -2342,8 +2480,8 @@ function redoHighlight() {
       closeDPad();
     } else if(state.action === 'edit') {
       let currentShape = origImgObj.hlShapes[state.index];
-      origImgObj.hlShapes[state.index] = state.shape;
       origImgObj.hlRedoStack.push({ action: 'edit', index: state.index, shape: JSON.parse(JSON.stringify(currentShape)) });
+      origImgObj.hlShapes[state.index] = state.shape;
       selectedShapeIndex = state.index;
     }
     updateDPadTitle();
@@ -2863,7 +3001,7 @@ function drawScan(){
     });
   }
   
-  if(editorMode === 'highlight' && isDrawingShape && shapeStartPt && shapeCurrentPt) {
+  if(editorMode === 'highlight' && isDrawingShape && hasDraggedEnoughForShape && shapeStartPt && shapeCurrentPt) {
     let type = document.getElementById("shapeType").value;
     let bMode = document.getElementById("layerBlendMode").value;
     if(type !== 'select' && bMode !== 'source-over') {
@@ -2895,7 +3033,7 @@ function drawScan(){
     });
   }
 
-  if(editorMode === 'highlight' && isDrawingShape && shapeStartPt && shapeCurrentPt) {
+  if(editorMode === 'highlight' && isDrawingShape && hasDraggedEnoughForShape && shapeStartPt && shapeCurrentPt) {
     let type = document.getElementById("shapeType").value;
     let bMode = document.getElementById("layerBlendMode").value;
     if(type !== 'select' && bMode === 'source-over') {
@@ -2923,11 +3061,13 @@ function drawScan(){
         
         let minX = Math.min(shape.start.x, shape.current.x);
         let minY = Math.min(shape.start.y, shape.current.y);
-        sctx.font = "bold " + (shape.fontSize || 16) + "px sans-serif";
+        const fontWeight = (shape.isBold !== undefined ? shape.isBold : true) ? "bold " : "";
+        const fontFamily = shape.fontFamily || currentTextFontFamily;
+        sctx.font = fontWeight + (shape.fontSize || 24) + "px " + fontFamily;
         sctx.fillStyle = (shape.color && !isWhiteColor(shape.color) && shape.color !== 'rgba(255,255,255,0)') ? shape.color : "#000000";
         sctx.textBaseline = "top";
         let lines = shape.textValue.split("\n");
-        let lineH = (shape.fontSize || 16) * 1.2;
+        let lineH = (shape.fontSize || 24) * 1.2;
         lines.forEach((lineText, lineIdx) => {
           sctx.fillText(lineText, minX + 6, minY + 6 + (lineIdx * lineH));
         });
@@ -3035,7 +3175,9 @@ function drawScan(){
     textOverlayInput.style.top = scrY + "px";
     textOverlayInput.style.width = scrW + "px";
     textOverlayInput.style.height = scrH + "px";
-    textOverlayInput.style.fontSize = (Math.max(12, (shape.fontSize || 16) * zoomScale)) + "px";
+    textOverlayInput.style.fontSize = (Math.max(12, (shape.fontSize || 24) * zoomScale)) + "px";
+    textOverlayInput.style.fontFamily = shape.fontFamily || currentTextFontFamily;
+    textOverlayInput.style.fontWeight = (shape.isBold !== undefined ? shape.isBold : true) ? "bold" : "normal";
   }
 
   renderOCROverlay();
@@ -3100,7 +3242,7 @@ scanCanvas.onpointerdown = e => {
   const touchKeys = Object.keys(activeTouches);
   if (touchKeys.length === 2) {
     hideTextInput();
-    isPanning = false; drag = -1; dragEdgeMidIdx = -1; isDrawingShape = false; hlDragMode = null;
+    isPanning = false; drag = -1; dragEdgeMidIdx = -1; isDrawingShape = false; hasDraggedEnoughForShape = false; hlDragMode = null;
     
     initialPinchDist = Math.hypot(activeTouches[touchKeys[0]].x - activeTouches[touchKeys[1]].x, activeTouches[touchKeys[0]].y - activeTouches[touchKeys[1]].y);
     initialScale = zoomScale;
@@ -3235,9 +3377,9 @@ scanCanvas.onpointerdown = e => {
         if (curSelectedShape.thickness) {
           document.getElementById("brushThickness").value = curSelectedShape.thickness;
           document.getElementById("thicknessValue").textContent = curSelectedShape.thickness + "px";
-        } else if (curSelectedShape.type === 'text' && curSelectedShape.fontSize) {
-          document.getElementById("brushThickness").value = curSelectedShape.fontSize;
-          document.getElementById("thicknessValue").textContent = curSelectedShape.fontSize + "px";
+        }
+        if (curSelectedShape.type === 'text') {
+          syncTextStyleControls(curSelectedShape);
         }
         document.getElementById("layerBlendMode").value = curSelectedShape.blendMode || "multiply";
       }
@@ -3265,7 +3407,11 @@ scanCanvas.onpointerdown = e => {
       hideTextInput();
       selectedShapeIndex = -1;
       updateDPadTitle();
-      isDrawingShape = true; shapeStartPt = pt; shapeCurrentPt = pt; currentLine = [pt];
+      isDrawingShape = true;
+      hasDraggedEnoughForShape = false;
+      shapeStartPt = pt;
+      shapeCurrentPt = pt;
+      currentLine = [pt];
       handleShapeTypeChange();
     }
     scanCanvas.setPointerCapture(e.pointerId);
@@ -3440,9 +3586,12 @@ scanCanvas.onpointermove = e => {
     drawScan();
   } else if (isDrawingShape && type !== 'select') {
     shapeCurrentPt = pt;
+    if (shapeStartPt && Math.hypot(pt.x - shapeStartPt.x, pt.y - shapeStartPt.y) >= 10) {
+      hasDraggedEnoughForShape = true;
+    }
     if (editorMode === 'highlight' && type === 'free') currentLine.push(pt);
     if (editorMode === 'highlight' && type === 'free_straight') currentLine = [shapeStartPt, pt]; 
-    drawScan();
+    if (hasDraggedEnoughForShape) drawScan();
   } else if (editorMode === 'crop') {
     if (drag >= 0) {
       let px = (e.clientX - r.left - (sw/2 + panX)) / zoomScale + sw/2;
@@ -3487,9 +3636,10 @@ scanCanvas.onpointerup = scanCanvas.onpointercancel = e => {
   let selectedBlend = document.getElementById("layerBlendMode").value || "multiply";
 
   if (isDrawingShape && type !== 'select') {
-    if (editorMode === 'highlight') {
+    if (editorMode === 'highlight' && hasDraggedEnoughForShape) {
       if(!origImgObj.hlShapes) origImgObj.hlShapes = [];
       const currentThickness = parseInt(document.getElementById("brushThickness").value);
+      const textSizeVal = Math.max(6, Math.min(300, parseInt(document.getElementById("textSizeInput").value) || 24));
       
       let newShape = { 
         type: type, 
@@ -3501,7 +3651,9 @@ scanCanvas.onpointerup = scanCanvas.onpointercancel = e => {
         angle: 0,
         blendMode: selectedBlend,
         textValue: type === 'text' ? '' : undefined,
-        fontSize: type === 'text' ? currentThickness : 16
+        fontSize: type === 'text' ? textSizeVal : 24,
+        fontFamily: type === 'text' ? currentTextFontFamily : undefined,
+        isBold: type === 'text' ? currentTextBold : undefined
       };
       origImgObj.hlShapes.push(newShape);
       origImgObj.hlRedoStack = []; 
@@ -3539,7 +3691,8 @@ scanCanvas.onpointerup = scanCanvas.onpointercancel = e => {
   drag = -1;
   dragEdgeMidIdx = -1;
   initialDragPts = null;
-  isDrawingShape = false; 
+  isDrawingShape = false;
+  hasDraggedEnoughForShape = false;
   hlDragMode = null;
   mag.style.display = "none"; 
   drawScan();
@@ -3658,11 +3811,13 @@ function applyScan(){
 
           let minX = Math.min(s.start.x, s.current.x);
           let minY = Math.min(s.start.y, s.current.y);
-          tctx.font = "bold " + ((s.fontSize || 16) * scaleFactor) + "px sans-serif";
+          const fontWeight = (s.isBold !== undefined ? s.isBold : true) ? "bold " : "";
+          const fontFamily = s.fontFamily || currentTextFontFamily;
+          tctx.font = fontWeight + ((s.fontSize || 24) * scaleFactor) + "px " + fontFamily;
           tctx.fillStyle = (s.color && !isWhiteColor(s.color) && s.color !== 'rgba(255,255,255,0)') ? s.color : "#000000";
           tctx.textBaseline = "top";
           let lines = s.textValue.split("\n");
-          let lineH = (s.fontSize || 16) * 1.2 * scaleFactor;
+          let lineH = (s.fontSize || 24) * 1.2 * scaleFactor;
           lines.forEach((lineText, lineIdx) => {
             tctx.fillText(lineText, (minX + 6) * scaleFactor + w/2, (minY + 6) * scaleFactor + h/2 + (lineIdx * lineH));
           });
@@ -3747,4 +3902,3 @@ updateGridOptions();
 </script>
 </body>
 </html>
-

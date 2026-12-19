@@ -17,10 +17,10 @@ import 'helpers.dart';
 void main() {
   group('deep links: https://granth.wnmsolutions.com/open for Android and web', () {
     test('share link', () {
-      expect(kShareBase, 'https://granth.wnmsolutions.com/open');
-      expect(shareLink('praman', '5'), 'https://granth.wnmsolutions.com/open?id=5');
-      expect(shareLink('granth', '7'), 'https://granth.wnmsolutions.com/open?granth=7');
-      expect(webShareBase(Uri.parse('https://granth-management.web.app/x')), 'https://granth-management.web.app/open');
+      expect(kShareBase, 'https://granth.wnmsolutions.com/');
+      expect(shareLink('praman', '5'), 'https://granth.wnmsolutions.com/?id=5');
+      expect(shareLink('granth', '7'), 'https://granth.wnmsolutions.com/?granth=7');
+      expect(webShareBase(Uri.parse('https://granth-management.web.app/x')), 'https://granth-management.web.app/');
     });
     test('new and legacy links open the exact route', () {
       expect(hashFromLink(Uri.parse('https://granth.wnmsolutions.com/open?id=5')), '#/pramans?id=5');

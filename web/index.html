@@ -26,26 +26,8 @@
   <title>ग्रंथ प्रबंधन</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- Instant loader (pure CSS, no network): shown until Flutter paints its first frame. -->
   <style>
     html, body { margin: 0; height: 100%; background: #fbf3e4; }
-    #granth-loader {
-      position: fixed; inset: 0; z-index: 9999;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: #fbf3e4; color: #7a1f1f;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
-      transition: opacity .25s ease;
-    }
-    #granth-loader.hide { opacity: 0; pointer-events: none; }
-    #granth-loader .ring {
-      width: 54px; height: 54px; border-radius: 50%;
-      border: 4px solid rgba(122, 31, 31, .15); border-top-color: #c8892b;
-      animation: granth-spin .9s linear infinite;
-    }
-    #granth-loader .t { margin-top: 16px; font-size: 18px; font-weight: 600; letter-spacing: .3px; }
-    #granth-loader .s { margin-top: 4px; font-size: 13px; opacity: .7; }
-    @keyframes granth-spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { #granth-loader .ring { animation-duration: 2.4s; } }
   </style>
   <script>
     // Firebase JS SDKs the web build never uses (no analytics, no push): never downloaded.
@@ -53,22 +35,6 @@
   </script>
 </head>
 <body>
-  <div id="granth-loader" aria-live="polite">
-    <div class="ring"></div>
-    <div class="t">ग्रंथ प्रबंधन</div>
-    <div class="s">लोड हो रहा है…</div>
-  </div>
-  <script>
-    (function () {
-      function hide() {
-        var el = document.getElementById('granth-loader');
-        if (!el) return;
-        el.classList.add('hide');
-        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
-      }
-      window.addEventListener('flutter-first-frame', hide, { once: true });
-    })();
-  </script>
   <script>
     // Offline (Dec 14): web/sw.js keeps the app, the bundled मंगलाचरण and the pages saved by
     // Settings → "App offline करें", so the app opens and reads with no internet.

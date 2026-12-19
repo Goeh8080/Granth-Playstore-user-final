@@ -1333,7 +1333,7 @@ class BookSourceLinks extends StatelessWidget {
       for (final (i, s) in sources.indexed)
         InkWell(
           key: ValueKey('ai-book-src-$i'),
-          onTap: s.hasLink ? () => FileActions.openUrl(s.url) : null,
+          onTap: s.hasLink ? () => openAppOrExternalUrl(s.url) : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Text(

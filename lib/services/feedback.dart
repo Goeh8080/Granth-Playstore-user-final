@@ -7,7 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:package_info_plus/package_info_plus.dart';
 import '../util/path_provider.dart';
 
-import '../config.dart' show kAdminBase;
+import '../config.dart' show kAdminBase, kAppKey;
 import 'firebase_bridge.dart';
 import 'storage.dart';
 
@@ -306,7 +306,9 @@ class FeedbackClient {
       if (compressed != null) {
         map['image'] = await MultipartFile.fromFile(compressed.path, filename: filename);
       }
-      final headers = <String, dynamic>{};
+      final headers = <String, dynamic>{
+        if (kAppKey.isNotEmpty) 'X-App-Key': kAppKey.trim(),
+      };
       if (token != null && token.isNotEmpty) headers['Authorization'] = 'Bearer $token';
       await _dio.post(_url, data: FormData.fromMap(map), options: Options(headers: headers));
       await clearDraft();

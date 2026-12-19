@@ -18,15 +18,18 @@ String get kOrigin => kIsWeb ? kWebOrigin : kNativeOrigin;
 /// installed Android opens it in the app (verified App Link, web/.well-known/assetlinks.json);
 /// otherwise it opens the web app at the same Topic / Granth / Pramaan.
 const kShareDomain = 'granth.wnmsolutions.com';
-const kWebShareBase = 'https://$kShareDomain/open';
-const kNativeShareBase = 'https://$kShareDomain/open';
+/// Dec 19 (1.0.3+3): share root query links (`https://granth.wnmsolutions.com/?id=…`) so both
+/// Android and Web open directly on the web app with zero 404 on any static/LiteSpeed host.
+/// Legacy `/open?…` links still work via router.dart, web/open/index.html, and web/.htaccess.
+const kWebShareBase = 'https://$kShareDomain/';
+const kNativeShareBase = 'https://$kShareDomain/';
 String get kShareBase => kIsWeb ? webShareBase(Uri.base) : kNativeShareBase;
 
 /// The web build shares its own address (granth.wnmsolutions.com, granth-management.web.app …).
-String webShareBase(Uri base) => (base.scheme == 'https' || base.scheme == 'http') && base.host.isNotEmpty ? '${base.origin}/open' : kWebShareBase;
+String webShareBase(Uri base) => (base.scheme == 'https' || base.scheme == 'http') && base.host.isNotEmpty ? '${base.origin}/' : kWebShareBase;
 
 /// Hosts whose `/open` links the app opens (new first, old kept for links already shared).
-const kShareHosts = {kShareDomain, 'granthprabandhan.pages.dev', 'granth.grok.me'};
+const kShareHosts = {kShareDomain, 'granth-management.web.app', 'granthprabandhan.pages.dev', 'granth.grok.me'};
 
 /// Store page of this app (Settings → ऐप शेयर करें).
 /// Android application id (t305 rename; was com.wnm.granthprabandhan).

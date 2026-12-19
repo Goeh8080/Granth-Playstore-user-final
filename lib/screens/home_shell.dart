@@ -31,6 +31,9 @@ import '../widgets/bounded_scroll.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_sheets.dart';
 import '../services/firebase_bridge.dart';
+import '../services/feedback_replies.dart';
+import '../services/user_profile_service.dart';
+import 'profile_onboarding_screen.dart';
 import 'account_screen.dart';
 import 'support_chat.dart';
 import 'today_screen.dart';
@@ -56,6 +59,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   String _routeKey = '';
   bool _deckOpen = false;
   bool _exitOpen = false;
+  bool _profilePromptOpen = false;
 
   AppNav get nav => AppNav.I;
 
@@ -71,6 +75,8 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     PdfQueue.I.finished.addListener(_onFinished);
     PdfNotify.I.attach();
     PdfNotify.I.hint.addListener(_onNotifHint);
+    FirebaseBridge.I.addListener(_onAuthChanged);
+    UserProfileService.I.addListener(_onProfileState);
     _scroll.addListener(() {
       final ai = AppNav.I.route.panel == Panel.ai;
       _showTop.value = !ai && _scroll.hasClients && _scroll.offset > 480;
@@ -80,6 +86,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restorePlace();
       if (mounted) unawaited(precacheCounterImages(context));
+      if (mounted) _onAuthChanged();
     });
   }
 
@@ -90,10 +97,43 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     PdfQueue.I.removeListener(_onQueue);
     PdfQueue.I.finished.removeListener(_onFinished);
     PdfNotify.I.hint.removeListener(_onNotifHint);
+    FirebaseBridge.I.removeListener(_onAuthChanged);
+    UserProfileService.I.removeListener(_onProfileState);
     _deckSel.dispose();
     _scroll.dispose();
     _panelIn.dispose();
     super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (FirebaseBridge.I.signedIn) {
+      unawaited(UserProfileService.I.checkIfNeeded());
+      unawaited(FeedbackReplyService.I.poll());
+    } else {
+      UserProfileService.I.resetForSignOut();
+    }
+  }
+
+  void _onProfileState() {
+    if (!mounted || _profilePromptOpen) return;
+    if (!FirebaseBridge.I.signedIn || !UserProfileService.I.needsOnboarding) return;
+    _profilePromptOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _profilePromptOpen = false;
+        return;
+      }
+      try {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const UserProfileScreen(mandatory: true),
+            fullscreenDialog: true,
+          ),
+        );
+      } finally {
+        _profilePromptOpen = false;
+      }
+    });
   }
 
   // ---------- scroll places (`xh`) ----------
@@ -297,7 +337,8 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light.copyWith(statusBarColor: GColors.maroon),
-        child: Scaffold(
+        child: SelectionArea(
+          child: Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           // The AI chat's text box sits under the page (not over it), so the list is only as tall
           // as what is left above the keyboard and the last message is never hidden.
@@ -447,6 +488,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
               if (r.panel == Panel.ai) ListenableBuilder(listenable: RemoteConfig.I, builder: (_, _) => RemoteConfig.I.aiEnabled ? const AiComposer() : const SizedBox.shrink()),
             ],
           ),
+        ),
         ),
       ),
     );

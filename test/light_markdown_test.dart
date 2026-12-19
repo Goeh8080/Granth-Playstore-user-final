@@ -15,7 +15,7 @@ void main() {
   test('bold spans, stray markers are dropped, nothing else becomes markup', () {
     const base = TextStyle();
     final s = inlineSpan('यह **ज़रूरी** है और __यह भी__ `कोड` ** अधूरा [link](http://x)', base);
-    expect(s.toPlainText(), 'यह ज़रूरी है और यह भी कोड  अधूरा [link](http://x)');
+    expect(s.toPlainText(), 'यह ज़रूरी है और यह भी कोड  अधूरा link');
     final bold = s.children!.whereType<TextSpan>().where((e) => e.style?.fontWeight == FontWeight.w700).map((e) => e.text).toList();
     expect(bold, ['ज़रूरी', 'यह भी']);
   });

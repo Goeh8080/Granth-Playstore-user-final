@@ -10,6 +10,8 @@ import '../services/app_update.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/firebase_bridge.dart';
+import '../services/user_profile_service.dart';
+import 'profile_onboarding_screen.dart';
 import '../services/local_stats.dart';
 import '../services/remote_config.dart';
 import '../services/support.dart';
@@ -111,11 +113,21 @@ class AccountPage extends StatelessWidget {
                     ],
                     const SizedBox(height: 14),
                     SheetButton(
+                      key: const ValueKey('account-edit-profile'),
+                      icon: 'edit-3',
+                      label: 'प्रोफ़ाइल संपादित करें',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const UserProfileScreen(mandatory: false)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SheetButton(
                       key: const ValueKey('account-logout'),
                       icon: 'log-out',
                       label: 'लॉगआउट',
                       onTap: () async {
                         await fb.signOut();
+                        UserProfileService.I.resetForSignOut();
                         Toast.show('लॉगआउट हो गया');
                       },
                     ),

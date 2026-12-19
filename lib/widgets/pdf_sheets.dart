@@ -12,6 +12,7 @@ import '../models/models.dart';
 import '../services/catalog_store.dart';
 import '../services/file_actions.dart';
 import '../services/firebase_bridge.dart';
+import '../screens/profile_onboarding_screen.dart';
 import '../services/gallery_service.dart';
 import '../services/pdf_builder.dart';
 import '../services/pdf_notify.dart';
@@ -897,6 +898,16 @@ class _SettingsState extends State<_Settings> {
                     label: FirebaseBridge.I.signedIn ? 'मेरा अकाउंट' : 'Google से लॉगिन',
                     onTap: () => AppNav.I.openLink('#/account'),
                   ),
+                  if (FirebaseBridge.I.signedIn)
+                    Pill(
+                      key: const ValueKey('set-edit-profile'),
+                      direct: true,
+                      icon: 'edit-3',
+                      label: 'प्रोफ़ाइल संपादित करें',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const UserProfileScreen(mandatory: false)),
+                      ),
+                    ),
                   if (FirebaseBridge.I.signedIn)
                     Pill(
                       key: const ValueKey('set-account-delete'),

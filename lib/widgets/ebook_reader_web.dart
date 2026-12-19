@@ -28,7 +28,7 @@ class WebPdfReader extends StatelessWidget {
           ),
         ],
       ),
-      body: book.hasWebUrl ? WebFrame(url: webPdfFrameUrl(book.url, mobile: isMobileBrowser()), viewType: 'pdf-${book.url.hashCode}') : const Center(child: Text('PDF का लिंक नहीं मिला')),
+      body: book.hasWebUrl ? WebFrame(url: webPdfFrameUrl(book.url), viewType: 'pdf-${book.url.hashCode}') : const Center(child: Text('PDF का लिंक नहीं मिला')),
     );
   }
 }

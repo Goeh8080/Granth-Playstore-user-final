@@ -14,6 +14,9 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'windows_google_sign_in.dart';
 
 import '../state/router.dart';
 import '../state/toast.dart';
@@ -45,6 +48,11 @@ const String kFbProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID', defaul
 const String kFbStorageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
 const String kFbSenderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
 const String kFbAppId = String.fromEnvironment('FIREBASE_APP_ID');
+
+/// Public Firebase web config (already shipped in the web build). Used by the Windows build,
+/// which is compiled without the --dart-define values.
+const String kPublicFbApiKey = 'AIzaSyDXaIYuN2n6ExVja8gOW77aluILj4RGhYc';
+const String kPublicFbWebAppId = '1:386256348529:web:7a3c4a9096a247105402d0';
 
 /// FCM topics (provisional until CONTRACT.md names them; see round14_backend_needs.md).
 /// CONTRACT §6.3 FCM topics. `all` is always on (unless `flags.notifications_enabled` is false).
@@ -82,6 +90,9 @@ class FirebaseBridge extends ChangeNotifier {
   AccountInfo? _account;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// Dec 19: Windows desktop build — Google sign-in via the browser helper + loopback.
+  static bool get _windows => !kIsWeb && Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
 
   AccountInfo? get account => _account ??= AccountInfo.fromJson(_decode(Store.I.getString(kAccount)));
   bool get signedIn => account != null;
@@ -124,6 +135,7 @@ class FirebaseBridge extends ChangeNotifier {
 
   Future<void> _initOnce() async {
     if (kIsWeb) return _initWeb();
+    if (_windows) return _initWindows();
     if (!_supported || ready) return;
     try {
       await Firebase.initializeApp().timeout(const Duration(seconds: 8));
@@ -228,6 +240,7 @@ class FirebaseBridge extends ChangeNotifier {
 
   Future<String?> signIn() async {
     if (kIsWeb) return _signInWeb();
+    if (_windows || debugWindowsSignIn != null) return _signInWindows();
     if (busy) return null;
     final gen = ++_gen;
     final hadAccount = signedIn;
@@ -417,6 +430,20 @@ class FirebaseBridge extends ChangeNotifier {
 
   Future<void> signOut() async {
     if (kIsWeb) return _signOutWeb();
+    if (_windows) {
+      _gen++;
+      try {
+        if (ready) await FirebaseAuth.instance.signOut();
+      } catch (e) {
+        log('sign-out: $e');
+      }
+      busy = false;
+      error = null;
+      stage = null;
+      await Store.I.remove(Store.kLoginSeen);
+      await _setAccount(null);
+      return;
+    }
     _gen++; // an in-flight sign-in result is dropped
     await Presence.I.beforeSignOut();
     Future<bool> step(String name, Future<void> Function() real) async {
@@ -478,7 +505,7 @@ class FirebaseBridge extends ChangeNotifier {
   /// (backend not live) show "अभी उपलब्ध नहीं है।" and change nothing locally.
   /// Returns null on success, or a Hindi error.
   Future<String?> deleteAccount() async {
-    if (kIsWeb) return _deleteAccountWeb();
+    if (kIsWeb || _windows) return _deleteAccountWeb();
     if (debugDeleteStep == null && !ready) return 'खाता अभी हटाया नहीं जा सकता (Firebase चालू नहीं)।';
     final deletingUid = uid;
     _gen++;
@@ -679,6 +706,90 @@ class FirebaseBridge extends ChangeNotifier {
       if (first != null) _openMessage(first);
     } catch (e) {
       log('fcm: init: $e');
+    }
+  }
+
+
+  // ------------------------------------------------------------------ Windows build
+  // Firebase Auth only. Google sign-in: system browser → hosted helper page → loopback token →
+  // signInWithCredential. No google_sign_in, Analytics, Crashlytics or push plugins on Windows.
+
+  /// Tests: replaces the browser + loopback step and returns a Firebase ID token.
+  @visibleForTesting
+  Future<String> Function()? debugWindowsSignIn;
+
+  Future<void> _initWindows() async {
+    if (ready) return;
+    final project = kFbProjectId.isEmpty ? 'granth-management' : kFbProjectId;
+    try {
+      await Firebase.initializeApp(
+        options: FirebaseOptions(
+          apiKey: kFbApiKey.isEmpty ? kPublicFbApiKey : kFbApiKey,
+          appId: kFbAppId.isEmpty ? kPublicFbWebAppId : kFbAppId,
+          messagingSenderId: kFbSenderId.isEmpty ? '386256348529' : kFbSenderId,
+          projectId: project,
+          authDomain: kFbAuthDomain.isEmpty ? '$project.firebaseapp.com' : kFbAuthDomain,
+          storageBucket: kFbStorageBucket.isEmpty ? '$project.firebasestorage.app' : kFbStorageBucket,
+        ),
+      ).timeout(const Duration(seconds: 8));
+      ready = true;
+    } catch (e) {
+      log('firebase: windows init: $e');
+      return;
+    }
+    try {
+      final u = FirebaseAuth.instance.currentUser;
+      if (u == null && _account != null) await _setAccount(null);
+      if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<String?> _signInWindows() async {
+    if (busy) return null;
+    final gen = ++_gen;
+    busy = true;
+    error = null;
+    _stage('ब्राउज़र में Google लॉगिन खोल रहे हैं…');
+    try {
+      if (!ready) {
+        await init().timeout(const Duration(seconds: 10));
+        if (!ready && debugWindowsSignIn == null) return error = 'लॉगिन अभी उपलब्ध नहीं है (Firebase चालू नहीं)।';
+      }
+      final token = debugWindowsSignIn != null
+          ? await debugWindowsSignIn!()
+          : await windowsGoogleIdToken(
+              openBrowser: (url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            );
+      _stage('खाता मिला, लॉगिन हो रहा है…');
+      if (debugWindowsSignIn != null) {
+        await _setAccount(const AccountInfo(email: 'windows-test@example.com'));
+        return null;
+      }
+      final cred = await FirebaseAuth.instance
+          .signInWithCredential(GoogleAuthProvider.credential(idToken: token))
+          .timeout(const Duration(seconds: 15));
+      final u = cred.user;
+      if (u == null) return error = kSignInFailed;
+      if (gen != _gen) {
+        await FirebaseAuth.instance.signOut().catchError((Object _) {});
+        return null;
+      }
+      await _setAccount(AccountInfo(email: u.email ?? '', name: u.displayName ?? '', photo: u.photoURL ?? ''));
+      return null;
+    } on DesktopSignInCancelled catch (e) {
+      log('windows sign-in cancelled: ${e.reason}');
+      return error = e.reason == 'timeout' ? 'लॉगिन का समय पूरा हो गया। दोबारा कोशिश करें।' : 'Google लॉगिन पूरा नहीं हुआ। दोबारा कोशिश करें।';
+    } on FirebaseAuthException catch (e) {
+      log('windows firebase sign-in failed: ${e.code}');
+      return error = 'लॉगिन नहीं हो सका (${e.code})। कृपया दोबारा प्रयास करें।';
+    } catch (e) {
+      log('windows sign-in failed: $e');
+      return error = 'Google लॉगिन नहीं हो सका। कृपया दोबारा प्रयास करें।';
+    } finally {
+      busy = false;
+      stage = null;
+      notifyListeners();
     }
   }
 

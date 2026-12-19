@@ -84,10 +84,24 @@ class _InAppDocPageState extends State<InAppDocPage> {
           ),
         ],
       ),
-      body: body,
+      // Dec 19 (t731u): on Android the archive.org / document viewer ran under the system gesture
+      // bar. Keep it above the bar with 16 px extra clearance.
+      body: defaultTargetPlatform == TargetPlatform.android
+          ? Padding(
+              key: const ValueKey('in-app-doc-bottom-inset'),
+              padding: EdgeInsets.only(bottom: readerBottomInset(context)),
+              child: body,
+            )
+          : body,
     );
   }
 }
+
+/// Extra clearance kept between a reader and the bottom of the screen on Android.
+const double kReaderBottomGap = 16;
+
+/// Android system navigation / gesture bar inset plus [kReaderBottomGap].
+double readerBottomInset(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + kReaderBottomGap;
 
 String _fileNameOf(String url, String id) {
   final segs = Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList() ?? const <String>[];

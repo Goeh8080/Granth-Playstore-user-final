@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ग्रंथ — Google लॉगिन</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #fbf3e4; color: #5a1a1a;
+      font-family: system-ui, "Noto Sans Devanagari", sans-serif; }
+    main { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+    h1 { font-size: 22px; margin: 0; }
+    p { margin: 0; font-size: 15px; }
+    button { font-size: 16px; padding: 12px 22px; border-radius: 999px; border: 0;
+      background: #7a1f1f; color: #fff4d6; cursor: pointer; }
+    button[disabled] { opacity: .6; cursor: default; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ग्रंथ प्रबंधन — Windows</h1>
+    <p id="s">Google से लॉगिन करने के लिए नीचे दबाएँ।</p>
+    <button id="b" type="button">Google से लॉगिन करें</button>
+  </main>
+  <script type="module">
+    // Dec 19: Windows desktop Google sign-in helper. The Windows app opens this page in the
+    // system browser with ?port=<loopback port>&state=<random>. After Google sign-in the
+    // Firebase ID token is handed back to the app on http://127.0.0.1:<port>/callback.
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+
+    const q = new URLSearchParams(location.search);
+    const port = Number(q.get('port'));
+    const state = q.get('state') || '';
+    const valid = Number.isInteger(port) && port >= 1024 && port <= 65535 && /^[A-Za-z0-9_-]{16,128}$/.test(state);
+    const s = document.getElementById('s');
+    const b = document.getElementById('b');
+
+    function back(params) {
+      const u = new URLSearchParams(Object.assign({ state }, params));
+      location.replace('http://127.0.0.1:' + port + '/callback?' + u.toString());
+    }
+
+    if (!valid) {
+      s.textContent = 'यह पेज ग्रंथ Windows ऐप से ही खुलता है।';
+      b.hidden = true;
+    } else {
+      const app = initializeApp({
+        apiKey: 'AIzaSyDXaIYuN2n6ExVja8gOW77aluILj4RGhYc',
+        authDomain: 'granth-management.firebaseapp.com',
+        projectId: 'granth-management',
+        appId: '1:386256348529:web:7a3c4a9096a247105402d0',
+      });
+      const auth = getAuth(app);
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        s.textContent = 'Google खाता चुनें…';
+        try {
+          const provider = new GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          const cred = await signInWithPopup(auth, provider);
+          // The Google ID token (not the Firebase ID token): the Windows app exchanges it with
+          // FirebaseAuth.signInWithCredential(GoogleAuthProvider.credential(idToken: …)).
+          const oauth = GoogleAuthProvider.credentialFromResult(cred);
+          const token = oauth && oauth.idToken;
+          if (!token) throw { code: 'no-google-id-token' };
+          s.textContent = 'लॉगिन हो गया। ऐप पर वापस जा रहे हैं…';
+          back({ id_token: token, access_token: (oauth && oauth.accessToken) || '' });
+        } catch (e) {
+          b.disabled = false;
+          const code = (e && e.code) || String(e);
+          s.textContent = 'लॉगिन नहीं हुआ (' + code + ')। दोबारा कोशिश करें, या ऐप में फिर से लॉगिन दबाएँ।';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

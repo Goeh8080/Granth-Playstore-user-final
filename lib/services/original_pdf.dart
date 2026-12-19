@@ -36,11 +36,14 @@ bool isDirectPdfUrl(String url) {
   return u.path.toLowerCase().endsWith('.pdf');
 }
 
-/// Mobile browsers do not draw PDFs inside an iframe (Android Chrome shows a blank / download
-/// box). There the web build uses the Google Docs viewer, which renders any public PDF.
-String webPdfFrameUrl(String url, {required bool mobile}) {
+/// Dec 19 (t731u): Guruji's books downloaded instead of opening on the web. A raw PDF inside an
+/// iframe is handed to the browser's download manager whenever inline PDF viewing is off or
+/// unavailable (Chrome "Download PDF files", Android browsers, in-app browsers), and the PDF host
+/// sends no CORS headers, so pdf.js in the page cannot fetch it either. Every direct PDF on the web
+/// now opens in the Google Docs viewer (an HTML page that draws the PDF inline on desktop and
+/// mobile alike), so the book is read inside the web app and nothing is downloaded.
+String webPdfFrameUrl(String url, {bool mobile = false}) {
   final id = archiveOrgId(url);
   if (id != null) return 'https://archive.org/embed/$id';
-  if (!mobile) return url;
-  return 'https://docs.google.com/gview?embedded=1&url=${Uri.encodeComponent(url)}';
+  return 'https://docs.google.com/gview?embedded=1&url=${Uri.encodeComponent(url.trim())}';
 }

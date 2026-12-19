@@ -11,6 +11,7 @@ import '../services/pdf_builder.dart' show pdfPageLabel;
 import '../services/pdf_pages.dart';
 import 'ebook_pdfjs_view.dart';
 import 'ebook_reader_web.dart';
+import 'in_app_doc.dart' show kReaderBottomGap;
 import 'zoom.dart' show AppZoom;
 import '../theme/ios_transitions.dart';
 /// Official eBook (com.satlokashram.ebook 1.0.3) open path: full download, then
@@ -320,6 +321,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
         // chrome
         if (_landed || _inTest)
           SafeArea(
+            minimum: EdgeInsets.only(bottom: defaultTargetPlatform == TargetPlatform.android ? kReaderBottomGap : 0.0),
             child: Column(children: [
               SizedBox(
                 height: 48,
@@ -357,7 +359,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
   Widget _pdfJsStage() {
     return LayoutBuilder(builder: (context, c) {
       final box = Size(c.maxWidth, c.maxHeight);
-      final padV = 64.0 + MediaQuery.paddingOf(context).bottom;
+      final padV = 64.0 + MediaQuery.viewPaddingOf(context).bottom + (defaultTargetPlatform == TargetPlatform.android ? kReaderBottomGap : 0.0);
       final area = Rect.fromLTWH(16, 48 + MediaQuery.paddingOf(context).top, box.width - 32, box.height - 48 - padV);
       return Stack(children: [
         Positioned.fromRect(
@@ -435,7 +437,7 @@ class _EbookReaderPageState extends State<EbookReaderPage> with TickerProviderSt
     return LayoutBuilder(builder: (context, c) {
       final spread = _spread;
       final box = Size(c.maxWidth, c.maxHeight);
-      final padV = 64.0 + MediaQuery.paddingOf(context).bottom;
+      final padV = 64.0 + MediaQuery.viewPaddingOf(context).bottom + (defaultTargetPlatform == TargetPlatform.android ? kReaderBottomGap : 0.0);
       final area = Rect.fromLTWH(16, 48 + MediaQuery.paddingOf(context).top, box.width - 32, box.height - 48 - padV);
       Widget pageImg(int i, {Key? key}) {
         final f = _rasters[i];

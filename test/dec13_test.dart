@@ -45,7 +45,7 @@ void main() {
     });
     test('web frame url', () {
       const pdf = 'https://www.jagatgururampalji.org/gyan_ganga_hindi.pdf';
-      expect(webPdfFrameUrl(pdf, mobile: false), pdf);
+      expect(webPdfFrameUrl(pdf, mobile: false), startsWith('https://docs.google.com/gview?embedded=1&url='));
       expect(webPdfFrameUrl(pdf, mobile: true), startsWith('https://docs.google.com/gview?embedded=1&url='));
       expect(webPdfFrameUrl(details, mobile: true), 'https://archive.org/embed/bhagavad-gita-hindi-gitapress-code-17');
     });

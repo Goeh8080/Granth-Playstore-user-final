@@ -27,7 +27,164 @@
   <link rel="manifest" href="manifest.json">
 
   <style>
-    html, body { margin: 0; height: 100%; background: #fbf3e4; }
+    :root {
+      --gl-bg: #FAF7F2;
+      --gl-bg-accent-1: rgba(217, 119, 6, 0.11);
+      --gl-bg-accent-2: rgba(139, 30, 36, 0.08);
+      --gl-card: rgba(255, 255, 255, 0.82);
+      --gl-border: rgba(139, 30, 36, 0.10);
+      --gl-shadow: 0 20px 50px -18px rgba(74, 24, 18, 0.16), 0 4px 16px -6px rgba(74, 24, 18, 0.08);
+      --gl-title: #241613;
+      --gl-sub: #745F56;
+      --gl-ring: rgba(217, 119, 6, 0.22);
+      --gl-track: rgba(139, 30, 36, 0.12);
+      --gl-badge-bg: rgba(139, 30, 36, 0.07);
+      --gl-badge-fg: #8B1E24;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --gl-bg: #141110;
+        --gl-bg-accent-1: rgba(217, 119, 6, 0.14);
+        --gl-bg-accent-2: rgba(139, 30, 36, 0.18);
+        --gl-card: rgba(30, 25, 23, 0.86);
+        --gl-border: rgba(255, 235, 214, 0.09);
+        --gl-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.65), 0 4px 18px -6px rgba(0, 0, 0, 0.45);
+        --gl-title: #FAF3E8;
+        --gl-sub: #B8A79D;
+        --gl-ring: rgba(217, 119, 6, 0.28);
+        --gl-track: rgba(255, 235, 214, 0.12);
+        --gl-badge-bg: rgba(217, 119, 6, 0.14);
+        --gl-badge-fg: #F59E0B;
+      }
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--gl-bg);
+      overflow: hidden;
+    }
+    #granth-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      background:
+        radial-gradient(circle at 22% 18%, var(--gl-bg-accent-1), transparent 52%),
+        radial-gradient(circle at 80% 82%, var(--gl-bg-accent-2), transparent 54%),
+        var(--gl-bg);
+      font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    #granth-loader.gl-out {
+      opacity: 0;
+      transform: scale(1.018);
+      pointer-events: none;
+    }
+    .gl-card {
+      width: 100%;
+      max-width: 312px;
+      padding: 36px 28px 32px;
+      border-radius: 28px;
+      background: var(--gl-card);
+      border: 1px solid var(--gl-border);
+      box-shadow: var(--gl-shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      box-sizing: border-box;
+    }
+    .gl-icon-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 22px;
+    }
+    .gl-icon-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -7px;
+      border-radius: 32px;
+      background: radial-gradient(circle, var(--gl-ring) 0%, transparent 72%);
+      animation: gl-pulse 2.4s ease-in-out infinite;
+    }
+    .gl-icon {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      object-fit: cover;
+      box-shadow: 0 10px 24px -8px rgba(139, 30, 36, 0.34), 0 0 0 1px var(--gl-border);
+      background: #fff;
+    }
+    .gl-title {
+      margin: 0;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1.28;
+      letter-spacing: -0.01em;
+      color: var(--gl-title);
+    }
+    .gl-sub {
+      margin: 8px 0 26px;
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.45;
+      color: var(--gl-sub);
+    }
+    .gl-bar {
+      width: 184px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--gl-track);
+      overflow: hidden;
+      position: relative;
+    }
+    .gl-bar-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 46%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8B1E24 0%, #C2410C 52%, #D97706 100%);
+      animation: gl-shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) -0.48s infinite;
+    }
+    .gl-foot {
+      margin-top: 18px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--gl-badge-bg);
+      color: var(--gl-badge-fg);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    @keyframes gl-shimmer {
+      0% { transform: translateX(-110%); }
+      55% { transform: translateX(130%); }
+      100% { transform: translateX(240%); }
+    }
+    @keyframes gl-pulse {
+      0%, 100% { opacity: 0.72; transform: scale(0.98); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .gl-icon-wrap::before { animation: none; }
+      .gl-bar-fill { animation: none; width: 65%; left: 17.5%; }
+    }
   </style>
   <script>
     // Firebase JS SDKs the web build never uses (no analytics, no push): never downloaded.
@@ -36,10 +193,43 @@
   <meta name="google-site-verification" content="HG3M-QI6_VwXtC6rwoSCuksWeAGY09MPQIjoCZisjlc" />
 </head>
 <body>
+  <div id="granth-loader" role="status" aria-live="polite" aria-label="ग्रंथ प्रबंधन लोड हो रहा है">
+    <div class="gl-card">
+      <div class="gl-icon-wrap">
+        <img class="gl-icon" src="icons/Icon-192.png" alt="ग्रंथ प्रबंधन" width="88" height="88" decoding="sync" fetchpriority="high" />
+      </div>
+      <h1 class="gl-title">ग्रंथ प्रबंधन</h1>
+      <p class="gl-sub">सद्ग्रंथ प्रमाण एवं ज्ञान संग्रह</p>
+      <div class="gl-bar" aria-hidden="true"><div class="gl-bar-fill"></div></div>
+      <span class="gl-foot">खुल रहा है…</span>
+    </div>
+  </div>
   <script>
-    // Offline (Dec 14): web/sw.js keeps the app, the bundled मंगलाचरण and the pages saved by
-    // Settings → "App offline करें", so the app opens and reads with no internet.
-    // Registered after load (never competes with the first download); https only.
+    (function () {
+      var done = false;
+      function dismissLoader() {
+        if (done) return;
+        done = true;
+        var el = document.getElementById('granth-loader');
+        if (!el) return;
+        el.classList.add('gl-out');
+        setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 260);
+      }
+      window.addEventListener('flutter-first-frame', dismissLoader, { once: true });
+      if (typeof MutationObserver !== 'undefined') {
+        var mo = new MutationObserver(function () {
+          if (document.querySelector('flutter-view, flt-glass-pane')) {
+            mo.disconnect();
+            requestAnimationFrame(function () { requestAnimationFrame(dismissLoader); });
+          }
+        });
+        mo.observe(document.body, { childList: true });
+      }
+      setTimeout(dismissLoader, 12000);
+    })();
+
+    // Offline + instant (<20ms) repeat-open cache: web/sw.js serves the app shell, loading page,
+    // static pages (about/privacy/terms/open), मंगलाचरण and offline library cache-first.
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});

@@ -68,10 +68,17 @@ void main() {
       expect(hashFromLink(Uri.parse('https://granth.wnmsolutions.com/other?id=5')), isNull);
     });
 
-    test('web/index.html has no #granth-loader and web/open/index.html fallback exists', () {
+    test('web/index.html has modern #granth-loader + sw.js and web/open/index.html fallback exists', () {
       final idx = File('web/index.html').readAsStringSync();
-      expect(idx.contains('granth-loader'), isFalse);
+      expect(idx.contains('id="granth-loader"'), isTrue);
+      expect(idx.contains('flutter-first-frame'), isTrue);
+      expect(idx.contains('icons/Icon-192.png'), isTrue);
+      expect(idx.contains('google-site-verification'), isTrue);
       expect(idx.contains('sw.js'), isTrue);
+      final sw = File('web/sw.js').readAsStringSync();
+      expect(sw.contains('staleWhileRevalidate'), isTrue);
+      expect(sw.contains('granth-shell-v2-'), isTrue);
+      expect(sw.contains('isDynamicApi'), isTrue);
       final openFallback = File('web/open/index.html').readAsStringSync();
       expect(openFallback.contains('window.location.replace'), isTrue);
     });

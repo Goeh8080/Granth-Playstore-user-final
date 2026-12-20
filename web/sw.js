@@ -1,16 +1,18 @@
-/* Granth-Prabandhan web app — offline service worker (Dec 14, 2026).
+/* Granth-Prabandhan web app — cache-first offline service worker (Dec 20, 2026).
  *
- * - App shell (index.html, flutter_bootstrap.js, main.dart.js, version.json, manifest.json):
- *   network first (6 s), cached copy when there is no internet. Updates show up on the next
- *   online start because these are always asked from the network first.
+ * - App shell (./, index.html, flutter_bootstrap.js, main.dart.js, version.json, manifest.json)
+ *   and static pages (/about/, /privacy/, /terms/, /open/):
+ *   Cache-First with background Stale-While-Revalidate — repeat opens paint from device cache
+ *   in ~10–20 ms with zero network wait while silently refreshing for the next visit.
  * - Assets, fonts, icons, CanvasKit (local or www.gstatic.com), fonts.gstatic.com: cache first.
  * - Page pictures saved by Settings → "App offline करें" (Cache "granth-media-v1", written by the
  *   app): served from that cache first, otherwise from the network (never cached here).
  * - Range requests (audio / video, e.g. the bundled मंगलाचरण) are answered from the cache
  *   with 206 slices, so Safari and Chrome both play them offline.
- * - Static pages /about/, /privacy/, /terms/ and verification files are never replaced by the
- *   app's index.html.
- * - API, login (Firebase / Google), analytics and every other request: not touched.
+ * - Static pages /about/, /privacy/, /terms/, /open/ and verification files are never replaced
+ *   by the app's index.html.
+ * - API (granth-admin.vedpuran8090.workers.dev, granth-ai, /api/), Firebase Auth (/__/),
+ *   Google APIs and analytics: never cached, always untouched.
  *
  * BUILD is stamped by CI (.github/workflows/android-apk.yml, web job) with the commit, so every
  * release is a new worker: its caches start fresh and the old ones are removed on activate.
@@ -18,8 +20,8 @@
 'use strict';
 
 const BUILD = '__GRANTH_BUILD__';
-const SHELL = 'granth-shell-' + BUILD;
-const RUNTIME = 'granth-runtime-' + BUILD;
+const SHELL = 'granth-shell-v2-' + BUILD;
+const RUNTIME = 'granth-runtime-v2-' + BUILD;
 const MEDIA = 'granth-media-v1'; // must match kWebMediaCache in lib/services/web_offline_logic.dart
 const NETWORK_TIMEOUT_MS = 6000;
 
@@ -40,9 +42,17 @@ const CORE = [
   'assets/assets/brand/aarti/manglacharan.m4a',
 ];
 
+// Public static web pages warmed into device cache for instant repeat opens.
+const STATIC_PRECACHE = [
+  'about/',
+  'privacy/',
+  'terms/',
+  'open/',
+];
+
 const SCOPE = new URL(self.registration ? self.registration.scope : self.location.href);
 const SHELL_FILES = ['index.html', 'flutter_bootstrap.js', 'main.dart.js', 'version.json', 'manifest.json'];
-const STATIC_PAGES = /^(about|privacy|terms)(\/|$)|^\.well-known\/|^google[0-9a-z_-]*\.html$|^sw\.js$/i;
+const STATIC_PAGES = /^(about|privacy|terms|open)(/|$)|^.well-known/|^google[0-9a-z_-]*.html$|^sw.js$/i;
 const MEDIA_PATH = /\/web-proxy\/(granths|uploads)\/[A-Za-z0-9_.-]+$/;
 
 function rel(url) {
@@ -58,6 +68,10 @@ function abs(path) {
 
 function isEngine(u) {
   return (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/flutter-canvaskit/')) || u.hostname === 'fonts.gstatic.com';
+}
+
+function isDynamicApi(u) {
+  return u.hostname.endsWith('.workers.dev') || u.hostname.includes('googleapis.com') || u.hostname.includes('firebaseapp.com');
 }
 
 async function putSafe(cacheName, key, res) {
@@ -81,7 +95,10 @@ async function fetchAndKeep(cacheName, url) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    await Promise.all(CORE.map((p) => fetchAndKeep(p.endsWith('.js') || p.endsWith('.html') || p === './' || p.endsWith('.json') ? SHELL : RUNTIME, abs(p))));
+    await Promise.all([
+      ...CORE.map((p) => fetchAndKeep(p.endsWith('.js') || p.endsWith('.html') || p === './' || p.endsWith('.json') ? SHELL : RUNTIME, abs(p))),
+      ...STATIC_PRECACHE.map((p) => fetchAndKeep(RUNTIME, abs(p))),
+    ]);
     await self.skipWaiting();
   })());
 });
@@ -130,7 +147,7 @@ self.addEventListener('message', (event) => {
           const u = new URL(url);
           const r = rel(url);
           if (r === null && !isEngine(u)) continue;
-          if (r !== null && (STATIC_PAGES.test(r) || r.startsWith('api/'))) continue;
+          if (r !== null && (STATIC_PAGES.test(r) || r.startsWith('api/') || r.startsWith('__/'))) continue;
           const name = r !== null && SHELL_FILES.includes(r) ? SHELL : RUNTIME;
           const c = await caches.open(name);
           if (await c.match(url)) continue;
@@ -175,22 +192,37 @@ async function answerFromCache(request, cached) {
   return range ? rangeFrom(cached, range) : cached;
 }
 
-// Network first: a slow network (> 6 s) falls back to the cached copy when there is one,
-// otherwise keeps waiting for the network. No internet → cached copy.
-async function raceNetwork(net, cached) {
-  try {
-    return await withTimeout(net, NETWORK_TIMEOUT_MS);
-  } catch (e) {
-    const hit = await cached();
-    if (hit) return hit;
-    return net;
-  }
-}
+// Cache-First + background Stale-While-Revalidate:
+// Serves the cached copy immediately (~10-20 ms) while silently refreshing from the network
+// for the next open. On first visit (cache miss), awaits network with timeout fallback.
+function staleWhileRevalidate(event, request, cacheName, key, opts) {
+  const htmlOnly = opts && opts.htmlOnly;
+  const fallbackKey = opts && opts.fallbackKey;
+  const refresh = fetch(request, { cache: 'no-cache' })
+    .then(async (res) => {
+      if (res && res.ok && (!htmlOnly || (res.headers.get('content-type') || '').includes('text/html'))) {
+        await putSafe(cacheName, key, res.clone());
+      }
+      return res;
+    })
+    .catch(() => null);
 
-function networkFirst(request, key) {
-  const net = fetch(request, { cache: 'no-cache' });
-  net.then((res) => { if (res.ok) putSafe(SHELL, key, res.clone()); }).catch(() => {});
-  return raceNetwork(net, () => caches.match(key, { ignoreSearch: true }));
+  return (async () => {
+    const cache = await caches.open(cacheName);
+    let hit = await cache.match(key, { ignoreSearch: true });
+    if (!hit && fallbackKey) hit = await cache.match(fallbackKey, { ignoreSearch: true });
+    if (hit) {
+      if (event && event.waitUntil) event.waitUntil(refresh);
+      return answerFromCache(request, hit);
+    }
+    try {
+      const netRes = await withTimeout(refresh, NETWORK_TIMEOUT_MS);
+      if (netRes) return netRes;
+    } catch (_) {}
+    const lateHit = await caches.match(key, { ignoreSearch: true });
+    if (lateHit) return answerFromCache(request, lateHit);
+    return fetch(request);
+  })();
 }
 
 async function cacheFirst(request, cacheName) {
@@ -214,20 +246,16 @@ async function cacheFirst(request, cacheName) {
   return res;
 }
 
-function navigation(request, path) {
-  // Static pages (about / privacy / terms): network first, their own cached copy offline.
+function navigation(event, request, path) {
+  // Static pages (about / privacy / terms / open): cache-first + background SWR.
   if (STATIC_PAGES.test(path)) {
-    const net = fetch(request);
-    net.then((res) => { if (res.ok) putSafe(RUNTIME, request.url, res.clone()); }).catch(() => {});
-    return raceNetwork(net, () => caches.match(request.url, { ignoreSearch: true }));
+    return staleWhileRevalidate(event, request, RUNTIME, request.url, { htmlOnly: true });
   }
-  // The Flutter app (/, /index.html, /open?id=…): one index.html.
-  const indexKey = abs('index.html');
-  const net = fetch(request);
-  net.then((res) => {
-    if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) putSafe(SHELL, indexKey, res.clone());
-  }).catch(() => {});
-  return raceNetwork(net, async () => (await caches.match(indexKey)) || (await caches.match(abs('./'))));
+  // The Flutter app (/, /index.html, /?id=…): instant cached index.html + background SWR.
+  return staleWhileRevalidate(event, request, SHELL, abs('index.html'), {
+    htmlOnly: true,
+    fallbackKey: abs('./'),
+  });
 }
 
 self.addEventListener('fetch', (event) => {
@@ -254,22 +282,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isDynamicApi(url)) return; // Worker APIs & Google/Firebase APIs: never cached
+
   const path = rel(request.url);
   if (path === null) return; // other sites: untouched
-  if (path === 'sw.js' || path.startsWith('api/') || path.startsWith('__/')) return; // Firebase reserved URLs, APIs
+  if (path === 'sw.js' || path.startsWith('api/') || path.startsWith('__/')) return; // Firebase Auth reserved URLs, APIs
 
   if (request.mode === 'navigate') {
-    event.respondWith(navigation(request, path));
+    event.respondWith(navigation(event, request, path));
     return;
   }
   if (STATIC_PAGES.test(path)) {
-    // logo.png etc. of the static pages: network first, cached copy offline.
-    event.respondWith(fetch(request).then((res) => { putSafe(RUNTIME, request.url, res.clone()); return res; })
-      .catch(() => caches.match(request.url).then((hit) => hit || Response.error())));
+    // Static page assets (e.g. about/logo.png): cache-first + background SWR.
+    event.respondWith(staleWhileRevalidate(event, request, RUNTIME, request.url));
     return;
   }
   if (path === '' || SHELL_FILES.includes(path) || /\.part\.js$/.test(path)) {
-    event.respondWith(networkFirst(request, path === '' ? abs('index.html') : abs(path)));
+    event.respondWith(staleWhileRevalidate(event, request, SHELL, path === '' ? abs('index.html') : abs(path)));
     return;
   }
   if (/^(assets|canvaskit|icons)\//.test(path) || /\.(png|jpg|jpeg|webp|svg|ico|ttf|otf|woff2?|wasm|mjs|js|m4a|mp3|json)$/i.test(path)) {

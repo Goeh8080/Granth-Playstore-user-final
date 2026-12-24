@@ -348,7 +348,7 @@ jobs:
           # worker (fresh app-shell cache, old ones removed). Saved pages (granth-media-v1) stay.
           BUILD_ID="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
           sed -i "s/__GRANTH_BUILD__/${BUILD_ID}/" build/web/sw.js
-          grep -q "granth-shell-' + BUILD" build/web/sw.js
+          grep -q "granth-shell-v2-' + BUILD" build/web/sw.js
           grep -q "${BUILD_ID}" build/web/sw.js
           # Flutter's own worker must not be registered over sw.js (custom flutter_bootstrap.js).
           grep -q "no Flutter service worker" build/web/flutter_bootstrap.js || { echo "custom web/flutter_bootstrap.js was not used" >&2; exit 1; }

@@ -52,7 +52,7 @@ const STATIC_PRECACHE = [
 
 const SCOPE = new URL(self.registration ? self.registration.scope : self.location.href);
 const SHELL_FILES = ['index.html', 'flutter_bootstrap.js', 'main.dart.js', 'version.json', 'manifest.json'];
-const STATIC_PAGES = /^(about|privacy|terms|open)(/|$)|^.well-known/|^google[0-9a-z_-]*.html$|^sw.js$/i;
+const STATIC_PAGES = /^(about|privacy|terms|open)(\/|$)|^\.well-known\/|^google[0-9a-z_-]*\.html$|^sw\.js$/i;
 const MEDIA_PATH = /\/web-proxy\/(granths|uploads)\/[A-Za-z0-9_.-]+$/;
 
 function rel(url) {

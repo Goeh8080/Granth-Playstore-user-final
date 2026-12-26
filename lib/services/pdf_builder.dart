@@ -586,8 +586,11 @@ List<List<PdfContentsRow>> tocPaginate(List<PdfContentsRow> rows) {
 /// Contents pages needed for [rows] — measured, so known before the book is built.
 int tocPageCount(List<PdfContentsRow> rows) => tocPaginate(rows).length;
 
+/// [maxLines] null = unlimited lines: the text wraps fully and is never cut with '…'.
+/// (ParagraphStyle treats a null maxLines WITH an ellipsis as "cut after the first
+/// overflowing line", which is what chopped विषय सूची rows to one line.)
 ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign align = TextAlign.left, int? maxLines = 1}) {
-  final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr, maxLines: maxLines, ellipsis: '…'))
+  final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: align, textDirection: TextDirection.ltr, maxLines: maxLines, ellipsis: maxLines == null ? null : '…'))
     ..pushStyle(style)
     ..addText(text.replaceAll(RegExp(r'\s+'), ' ').trim());
   return b.build()..layout(ui.ParagraphConstraints(width: width));

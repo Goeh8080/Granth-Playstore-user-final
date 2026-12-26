@@ -32,6 +32,9 @@ import '../widgets/common.dart';
 import '../widgets/pdf_sheets.dart';
 import '../services/firebase_bridge.dart';
 import '../services/feedback_replies.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/admin_messages_service.dart';
+import '../services/app_update_service.dart';
 import '../services/user_profile_service.dart';
 import 'profile_onboarding_screen.dart';
 import 'account_screen.dart';
@@ -51,7 +54,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
+class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin, WidgetsBindingObserver {
   final ScrollController _scroll = ScrollController();
   late final AnimationController _panelIn = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
   final ValueNotifier<bool> _showTop = ValueNotifier(false);
@@ -60,6 +63,8 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   bool _deckOpen = false;
   bool _exitOpen = false;
   bool _profilePromptOpen = false;
+  bool _adminMsgOpen = false;
+  bool _updateDialogOpen = false;
 
   AppNav get nav => AppNav.I;
 
@@ -75,6 +80,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     PdfQueue.I.finished.addListener(_onFinished);
     PdfNotify.I.attach();
     PdfNotify.I.hint.addListener(_onNotifHint);
+    WidgetsBinding.instance.addObserver(this);
     FirebaseBridge.I.addListener(_onAuthChanged);
     UserProfileService.I.addListener(_onProfileState);
     _scroll.addListener(() {
@@ -87,11 +93,13 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       _restorePlace();
       if (mounted) unawaited(precacheCounterImages(context));
       if (mounted) _onAuthChanged();
+      if (mounted) unawaited(_checkAppUpdate());
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     nav.removeListener(_onNav);
     UiPrefs.I.removeListener(_onPrefs);
     PdfQueue.I.removeListener(_onQueue);
@@ -105,12 +113,121 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (FirebaseBridge.I.signedIn) unawaited(_checkAdminMessages());
+      unawaited(_checkAppUpdate());
+    }
+  }
+
   void _onAuthChanged() {
     if (FirebaseBridge.I.signedIn) {
       unawaited(UserProfileService.I.checkIfNeeded());
       unawaited(FeedbackReplyService.I.poll());
+      unawaited(_checkAdminMessages());
     } else {
       UserProfileService.I.resetForSignOut();
+      AdminMessagesService.I.resetForSignOut();
+    }
+  }
+
+  Future<void> _checkAdminMessages() async {
+    if (!mounted || _adminMsgOpen || !FirebaseBridge.I.signedIn) return;
+    final items = await AdminMessagesService.I.fetchUnread();
+    if (!mounted || items.isEmpty || _adminMsgOpen) return;
+    _adminMsgOpen = true;
+    try {
+      for (final msg in items) {
+        if (!mounted) break;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.campaign_rounded, color: GColors.maroon, size: 22),
+                const SizedBox(width: 8),
+                Expanded(child: Text(msg.displayTitle, style: GText.sans(size: 17, weight: FontWeight.w700, color: GColors.maroon))),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: SelectableText(msg.message, style: GText.sans(size: 14.5, color: GColors.text, height: 1.5)),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text('ठीक है', style: GText.sans(size: 14, weight: FontWeight.w700, color: GColors.maroon)),
+              ),
+            ],
+          ),
+        );
+        unawaited(AdminMessagesService.I.ack([msg.id]));
+      }
+    } finally {
+      _adminMsgOpen = false;
+    }
+  }
+
+  Future<void> _checkAppUpdate() async {
+    if (!mounted || _updateDialogOpen) return;
+    final cfg = await AppUpdateService.I.checkForUpdate();
+    if (!mounted || cfg == null || _updateDialogOpen) return;
+    _updateDialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.system_update_rounded, color: GColors.saffronDark, size: 22),
+              const SizedBox(width: 8),
+              Expanded(child: Text(cfg.displayTitle, style: GText.sans(size: 17, weight: FontWeight.w700, color: GColors.maroon))),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (cfg.latestVersion != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4E6),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE7B089)),
+                    ),
+                    child: Text('Version ${cfg.latestVersion}', style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.saffronDark)),
+                  ),
+                ),
+              Text(cfg.displayMessage, style: GText.sans(size: 14.5, color: GColors.text, height: 1.5)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('Later', style: GText.sans(size: 14, weight: FontWeight.w600, color: GColors.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: GColors.maroon, foregroundColor: Colors.white),
+              onPressed: () async {
+                final uri = Uri.tryParse(cfg.downloadUrl ?? '');
+                Navigator.of(ctx).pop();
+                if (uri != null) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+              child: Text('Update Now', style: GText.sans(size: 14, weight: FontWeight.w700, color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+      await AppUpdateService.I.markDismissed(cfg);
+    } finally {
+      _updateDialogOpen = false;
     }
   }
 

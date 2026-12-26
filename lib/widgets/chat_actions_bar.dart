@@ -2,7 +2,6 @@
 /// or section, make the Highlight PDF (then "PDF खोलें" right here), open the Original PDF in-app.
 library;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/chat_actions.dart';
@@ -30,16 +29,6 @@ Future<void> runChatAction(BuildContext context, ChatAction a) async {
       final g = CatalogStore.I.granths.where((g) => g.id == a.granthId).firstOrNull;
       if (g == null) {
         Toast.show('ग्रंथ नहीं मिला — एक बार सिंक करें');
-        return;
-      }
-      if (kIsWeb) {
-        // Web: PDFs are not generated in the browser — the Original PDF or the Granth's pramans open.
-        Toast.show('वेब पर Highlight PDF नहीं बनती — ग्रंथ खोला जा रहा है');
-        if (g.granthUrl.startsWith('http')) {
-          await openOriginalPdf(context, title: g.title, url: g.granthUrl, id: g.id);
-        } else {
-          AppNav.I.openLink('#/pramans?granth=${Uri.encodeQueryComponent(g.id)}');
-        }
         return;
       }
       await askPdf(context, GranthPdfRequest(g));
@@ -75,15 +64,22 @@ class _ChatActionBarState extends State<ChatActionBar> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final a in widget.actions)
-          Pill(
-            key: ValueKey('chat-action-${a.kind}-${a.granthId}${a.route ?? ''}'),
-            label: a.label,
-            icon: switch (a.kind) { 'open' => 'arrow-right', 'pdf_original' => 'book-open', _ => 'file-text' },
-            tone: PillTone.maroon,
-            onTap: () => runChatAction(context, a),
-          ),
+          if (a.kind == 'open')
+            AiOpenButton(
+              key: ValueKey('chat-action-${a.kind}-${a.granthId}${a.route ?? ''}'),
+              label: a.label,
+              onTap: () => runChatAction(context, a),
+            )
+          else
+            Pill(
+              key: ValueKey('chat-action-${a.kind}-${a.granthId}${a.route ?? ''}'),
+              label: a.label,
+              icon: switch (a.kind) { 'pdf_original' => 'book-open', _ => 'file-text' },
+              tone: PillTone.maroon,
+              onTap: () => runChatAction(context, a),
+            ),
       ]),
-      if (hiIds.isNotEmpty && !kIsWeb)
+      if (hiIds.isNotEmpty)
         ListenableBuilder(
           listenable: PdfQueue.I,
           builder: (context, _) {
@@ -103,5 +99,56 @@ class _ChatActionBarState extends State<ChatActionBar> {
           },
         ),
     ]);
+  }
+}
+
+/// Tactile warm maroon/saffron pill button for AI "खोलें" actions (light + dark mode contrast).
+class AiOpenButton extends StatelessWidget {
+  const AiOpenButton({super.key, required this.label, required this.onTap, this.compact = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFF3A1D12) : const Color(0xFFFFF4E6);
+    final border = dark ? const Color(0xFFE89A48) : const Color(0xFFD97A22);
+    final fg = dark ? const Color(0xFFFFE4C4) : GColors.maroon;
+    final iconBg = dark ? const Color(0xFF5A2B18) : const Color(0xFFFDE2C2);
+    return Pressable(
+      scale: 0.96,
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 5 : 7),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border, width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: (dark ? Colors.black : GColors.saffronDark).withValues(alpha: dark ? 0.28 : 0.14),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+              child: Icon(Icons.open_in_new_rounded, size: compact ? 12 : 14, color: dark ? const Color(0xFFFFB86B) : GColors.saffronDark),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: GText.sans(size: compact ? 12 : 13, weight: FontWeight.w700, color: fg),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -78,7 +78,7 @@ class PramanCardPdf {
       final w = image.width, h = image.height;
       image.dispose();
       if (data == null) return null;
-      return (rgba: data.buffer.asUint8List(), w: w, h: h, width: w / ratio, height: h / ratio);
+      return (rgba: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), w: w, h: h, width: w / ratio, height: h / ratio);
     } finally {
       proof?.dispose();
       granth?.dispose();

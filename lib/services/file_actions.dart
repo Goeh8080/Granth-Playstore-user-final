@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'native_bridge.dart';
+import 'pdf_delivery.dart';
 import 'storage.dart';
 
 /// File helpers replacing the WebView bridge messages (save-chunk, share-chunk, open-chunk,
@@ -112,7 +113,16 @@ class FileActions {
 
   /// Same as [exportToDevice]; returns where the copy went (MediaStore URI or path), or null.
   static Future<String?> exportToDeviceUri(String sourcePath, String name) async {
-    if (kIsWeb) return null; // web build: nothing is saved to the device
+    if (kIsWeb) {
+      // Web build: the browser downloads the file (Blob + <a download>).
+      try {
+        final bytes = await File(sourcePath).readAsBytes();
+        if (bytes.isEmpty) return null;
+        return webDownloadBytes(bytes, safeName(name), mimeOf(name)) ? 'download:${safeName(name)}' : null;
+      } catch (_) {
+        return null;
+      }
+    }
     final File local;
     try {
       local = await ensureLocal(sourcePath, name);
@@ -127,15 +137,47 @@ class FileActions {
 
   /// `Ce()` — open a PDF with the system viewer.
   static Future<bool> open(String sourcePath, String name) async {
-    if (kIsWeb) return false; // web build: PDFs open from the network instead
+    if (kIsWeb) {
+      // Web build: the PDF opens in a new browser tab (the browser's PDF viewer, with download).
+      final tab = webOpenBlankTab();
+      try {
+        final bytes = await File(sourcePath).readAsBytes();
+        if (bytes.isEmpty) {
+          webCloseTab(tab);
+          return false;
+        }
+        final ok = webShowBytesInTab(tab, bytes, mimeOf(name));
+        if (!ok) {
+          webCloseTab(tab);
+          return webDownloadBytes(bytes, safeName(name), mimeOf(name));
+        }
+        return true;
+      } catch (_) {
+        webCloseTab(tab);
+        return false;
+      }
+    }
     final local = await ensureLocal(sourcePath, name);
+    // Android: the system "Open with" chooser, so Google Drive PDF Viewer and every other
+    // installed PDF app are offered (open_filex starts one viewer directly).
+    if (Platform.isAndroid && isPdf(name)) {
+      final chosen = await NativeBridge.openPdfChooser(local.path, safeName(name));
+      if (chosen != null) return chosen;
+    }
     final r = await OpenFilex.open(local.path, type: mimeOf(name));
     return r.type == ResultType.done;
   }
 
+  /// App album PDF: Android shows the system "Open with" chooser; web opens it in a new tab.
+  static Future<bool> openWithChooser(String sourcePath, String name) => open(sourcePath, name);
+
   /// `Se()` — share a saved file.
   static Future<void> shareFile(String sourcePath, String name) async {
-    if (kIsWeb) return;
+    if (kIsWeb) {
+      // Web build: no file share sheet for local files; the browser downloads it instead.
+      await exportToDevice(sourcePath, name);
+      return;
+    }
     final local = await ensureLocal(sourcePath, name);
     await SharePlus.instance.share(ShareParams(files: [XFile(local.path, mimeType: mimeOf(name), name: safeName(name))], title: name));
   }

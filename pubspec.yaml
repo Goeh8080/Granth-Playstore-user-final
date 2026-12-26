@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   animations: ^3.0.0
+  # Web PDF: pure-Dart zlib (Flate) for the PDF writer, same bytes as dart:io zlib
+  archive: ^4.7.1
   app_links: ^7.2.2
   connectivity_plus: ^7.0.0
   dio: ^5.8.0

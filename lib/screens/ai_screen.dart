@@ -817,10 +817,11 @@ class PramanPreview extends StatelessWidget {
                       ),
                     ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'खोलें ›',
-                      style: GText.sans(size: 12, weight: FontWeight.w700, color: GColors.saffronDark),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: AiOpenButton(
+                      label: 'खोलें',
+                      compact: true,
+                      onTap: () => AppNav.I.openLink('#/pramans?praman=${Uri.encodeQueryComponent(p.id)}'),
                     ),
                   ),
                 ],

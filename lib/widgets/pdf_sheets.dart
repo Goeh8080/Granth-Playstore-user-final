@@ -81,11 +81,6 @@ void _run(PdfRequest r, PdfStyle s) {
 /// CP4 (Goutam): the 3rd option is now "विषय सूची PDF" (contents list only) for granth and
 /// topic PDFs; "ग्रंथ कार्ड PDF" is no longer offered.
 Future<void> askPdf(BuildContext context, PdfRequest req, {GlobalKey? cardKey}) async {
-  if (kIsWeb) {
-    // Web build: nothing is generated or saved. PDFs of the granths open from the network.
-    Toast.show('वेब वर्शन में PDF बनाना उपलब्ध नहीं है — ग्रंथों की PDF खोली जा सकती है');
-    return;
-  }
   final listPdf = req is GranthPdfRequest || req is MultiGranthPdfRequest || req is TopicPdfRequest;
   final choice = await showPop<Object>(context, (ctx) => _StyleSheet(initial: UiPrefs.I.pdfStyle, toc: listPdf));
   if (choice == 'toc' && listPdf) {

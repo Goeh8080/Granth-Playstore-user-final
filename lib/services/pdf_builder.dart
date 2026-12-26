@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:image/image.dart' as img;
 
 import '../theme/colors.dart';
@@ -277,7 +278,7 @@ Future<PreparedImage?> prepareWithEngine(Uint8List bytes) async {
     im = (await codec.getNextFrame()).image;
     final data = await im.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
     if (data == null) return null;
-    final px = data.buffer.asUint8List();
+    final px = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     for (var i = 0; i < px.length; i += 4) {
       final a = px[i + 3];
       if (a == 255) continue;
@@ -404,9 +405,37 @@ List<String> wrapText(String text, ui.TextStyle style, double maxWidth) {
   return out;
 }
 
+Future<void>? _pdfFontsFuture;
+
+/// Ensures Devanagari and display fonts are registered before rasterizing PDF text.
+Future<void> ensurePdfFontsLoaded() => _pdfFontsFuture ??= _loadPdfFonts();
+
+Future<void> _loadPdfFonts() async {
+  Future<void> load(String family, List<String> assets) async {
+    try {
+      final loader = FontLoader(family);
+      for (final a in assets) {
+        loader.addFont(rootBundle.load(a));
+      }
+      await loader.load();
+    } catch (_) {}
+  }
+
+  await Future.wait([
+    load(GFonts.sans, const [
+      'assets/fonts/NotoSansDevanagari-Regular.ttf',
+      'assets/fonts/NotoSansDevanagari-Medium.ttf',
+      'assets/fonts/NotoSansDevanagari-SemiBold.ttf',
+    ]),
+    load('NotoDevaFull', const ['assets/fonts/NotoSansDevanagari-Full.ttf']),
+    load(GFonts.display, const ['assets/fonts/YatraOne-Devanagari.ttf']),
+  ]);
+}
+
 Future<_TextImage?> _renderLines(List<_Line> lines, double widthPt, Color bg) async {
   final rows = lines.where((l) => l.text.trim().isNotEmpty).toList();
   if (rows.isEmpty || widthPt < 24) return null;
+  await ensurePdfFontsLoaded();
   final pxW = math.max(80, (widthPt * 2).round());
   final wrapped = <_Line>[];
   for (final l in rows) {
@@ -420,7 +449,11 @@ Future<_TextImage?> _renderLines(List<_Line> lines, double widthPt, Color bg) as
   final pxH = math.max(8, wrapped.fold<double>(32, (s, l) => s + lh(l)).round());
   final rec = ui.PictureRecorder();
   final c = ui.Canvas(rec);
-  c.drawRect(ui.Rect.fromLTWH(0, 0, pxW.toDouble(), pxH.toDouble()), ui.Paint()..color = bg);
+  // Always clear the full canvas to opaque white first (prevents Impeller uninitialized GPU pixels).
+  c.drawRect(ui.Rect.fromLTWH(0, 0, pxW.toDouble(), pxH.toDouble()), ui.Paint()..color = const Color(0xFFFFFFFF));
+  if (bg != const Color(0xFFFFFFFF)) {
+    c.drawRect(ui.Rect.fromLTWH(0, 0, pxW.toDouble(), pxH.toDouble()), ui.Paint()..color = bg);
+  }
   var y = 16.0;
   for (final l in wrapped) {
     final p = _para(l.text, _uiStyle(size: l.size * 2, color: l.color, weight: l.weight), 100000);
@@ -431,7 +464,7 @@ Future<_TextImage?> _renderLines(List<_Line> lines, double widthPt, Color bg) as
   final data = await _guardRender(image.toByteData(format: ui.ImageByteFormat.rawRgba));
   image.dispose();
   if (data == null) return null;
-  return _TextImage(data.buffer.asUint8List(), pxW, pxH, widthPt, pxH / 2);
+  return _TextImage(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), pxW, pxH, widthPt, pxH / 2);
 }
 
 Future<_TextImage?> _textBlock(String text, double widthPt, double size, Color color, FontWeight weight, {Color bg = GColors.paper}) async {
@@ -543,11 +576,15 @@ ui.Paragraph _line1(String text, ui.TextStyle style, double width, {TextAlign al
 
 /// Draws one contents page (2× resolution) as RGBA pixels.
 Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool first, required int startIndex, required int total, String heading = ''}) async {
+  await ensurePdfFontsLoaded();
   const k = 2.0;
   final pw = (_a4w * k).round(), ph = (_a4h * k).round();
   final rec = ui.PictureRecorder();
   final c = ui.Canvas(rec);
-  c.drawRect(ui.Rect.fromLTWH(0, 0, pw.toDouble(), ph.toDouble()), ui.Paint()..color = GColors.paper);
+  c.drawRect(ui.Rect.fromLTWH(0, 0, pw.toDouble(), ph.toDouble()), ui.Paint()..color = const Color(0xFFFFFFFF));
+  if (GColors.paper != const Color(0xFFFFFFFF)) {
+    c.drawRect(ui.Rect.fromLTWH(0, 0, pw.toDouble(), ph.toDouble()), ui.Paint()..color = GColors.paper);
+  }
   const mx = 40.0 * k;
   final w = pw - mx * 2;
   var y = 0.0;
@@ -599,7 +636,7 @@ Future<_TextImage?> _renderContents(List<PdfContentsRow> rows, {required bool fi
   final data = await _guardRender(image.toByteData(format: ui.ImageByteFormat.rawRgba));
   image.dispose();
   if (data == null) return null;
-  return _TextImage(data.buffer.asUint8List(), pw, ph, _a4w, _a4h, links: links);
+  return _TextImage(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), pw, ph, _a4w, _a4h, links: links);
 }
 
 /// One contents page as RGBA (tests / previews).
@@ -686,16 +723,21 @@ class BookPdfBuilder {
     return (header: header, footer: parts.where(seen.add).join('\n'));
   }
 
+  /// Top clearance below the page-number badge (`y = page.h - 24`, height 18 -> 6..24pt from top).
+  static const double kHeaderTopClearance = 28.0;
+
   Future<void> _drawPage(double a, double o, _TextImage? head, _TextImage? foot, PreparedImage? picture) async {
     const s0 = 8.0;
     final s = a - 16;
     final page = _page(a, o, GColors.paper);
-    final c = head?.h ?? 0;
-    final l = foot?.h ?? 0;
-    if (head != null) _img(page, _rgbaImage(head), s0, o - c - 4, s, c);
-    if (foot != null) _img(page, _rgbaImage(foot), s0, 20, s, l);
+    final validHead = head != null && head.h > 0 && head.pxW > 0 && head.pxH > 0 ? head : null;
+    final validFoot = foot != null && foot.h > 0 && foot.pxW > 0 && foot.pxH > 0 ? foot : null;
+    final c = validHead?.h ?? 0;
+    final l = validFoot?.h ?? 0;
+    if (validHead != null) _img(page, _rgbaImage(validHead), s0, o - kHeaderTopClearance - c, s, c);
+    if (validFoot != null) _img(page, _rgbaImage(validFoot), s0, 20, s, l);
     if (picture != null) {
-      final t = c + 8;
+      final t = kHeaderTopClearance + (c > 0 ? c + 6 : 4);
       final n = l + 20 + 4;
       final area = math.max(48.0, o - t - n);
       final f = _fit(s, area, picture.w, picture.h);
@@ -725,23 +767,24 @@ class BookPdfBuilder {
     final u = n != null ? (land ? 140.0 : 190.0) : 0.0;
     var d = await _textBlock(t.header, s, c, GColors.maroon, FontWeight.w700);
     var f = await _textBlock(t.footer, s, l, GColors.brown, FontWeight.w600);
-    while (c > 13 && (d?.h ?? 0) + (f?.h ?? 0) + u + 20 + 12 > o) {
+    const vPad = 20 + kHeaderTopClearance + 10;
+    while (c > 13 && (d?.h ?? 0) + (f?.h ?? 0) + u + vPad > o) {
       c -= 1;
       l = math.max(13, l - 1);
       d = await _textBlock(t.header, s, c, GColors.maroon, FontWeight.w700);
       f = await _textBlock(t.footer, s, l, GColors.brown, FontWeight.w600);
     }
-    if ((d?.h ?? 0) + (f?.h ?? 0) + u + 20 + 12 <= o) {
+    if ((d?.h ?? 0) + (f?.h ?? 0) + u + vPad <= o) {
       await _drawPage(a, o, d, f, n);
       await _preview(n, first);
       return;
     }
     final m = _linesFor(t.header, s, c, FontWeight.w700);
     final h = _linesFor(t.footer, s, l, FontWeight.w600);
-    final g = n != null ? math.max(80.0, o * 0.24) : o - 20 - 16;
+    final g = n != null ? math.max(80.0, o * 0.24) : o - vPad;
     final firstHead = _pagesOf(m, c, g).first;
     final v = firstHead.isNotEmpty ? await _renderLines(firstHead.map((e) => _Line(e, c, GColors.maroon, FontWeight.w700)).toList(), s, GColors.paper) : null;
-    final y = math.max(70.0, o - (v?.h ?? 0) - (n != null ? u : 0) - 20 - 12);
+    final y = math.max(70.0, o - (v?.h ?? 0) - (n != null ? u : 0) - vPad);
     final firstFoot = _pagesOf(h, l, y).first;
     await _drawPage(a, o, v, firstFoot.isNotEmpty ? await _renderLines(firstFoot.map((e) => _Line(e, l, GColors.brown, FontWeight.w600)).toList(), s, GColors.paper) : null, n);
     await _preview(n, first);
@@ -749,7 +792,7 @@ class BookPdfBuilder {
       ...m.skip(firstHead.length).map((e) => _Line(e, c, GColors.maroon, FontWeight.w700)),
       ...h.skip(firstFoot.length).map((e) => _Line(e, l, GColors.brown, FontWeight.w600)),
     ];
-    final maxH = o - 20 - 24;
+    final maxH = o - 20 - kHeaderTopClearance - 12;
     var i = 0;
     while (i < rest.length) {
       _check();
@@ -768,11 +811,13 @@ class BookPdfBuilder {
 
   /// `Zm` — decorated topic cover page.
   Future<void> _topicCover(PdfSpec t, bool first) async {
+    await ensurePdfFontsLoaded();
     const scale = 2.0;
     final s = (_a4w * scale).roundToDouble();
     final c = (_a4h * scale).roundToDouble();
     final rec = ui.PictureRecorder();
     final cv = ui.Canvas(rec);
+    cv.drawRect(ui.Rect.fromLTWH(0, 0, s, c), ui.Paint()..color = const Color(0xFFFFFFFF));
     cv.drawRect(ui.Rect.fromLTWH(0, 0, s, c), ui.Paint()..color = const Color(0xFFF6EFE2));
     final blobs = <(double, double, double, Color)>[
       (s * 0.18, c * 0.16, s * 0.42, const Color.fromRGBO(232, 130, 26, 0.34)),
@@ -841,7 +886,7 @@ class BookPdfBuilder {
     image.dispose();
     final page = _newPage(_a4w, _a4h);
     if (data == null) throw StateError('cover not drawn'); // retried; never a blank cover
-    final rgba = data.buffer.asUint8List();
+    final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     final enc = await compute(_coverJpeg, (rgba: rgba, w: s.toInt(), h: c.toInt()));
     if (enc.jpeg == null) throw StateError('cover not encoded');
     _img(page, PdfPicture.jpeg(enc.jpeg!, s.toInt(), c.toInt()), 0, 0, _a4w, _a4h);
@@ -937,6 +982,7 @@ class BookPdfBuilder {
   /// it and appends it to the file, so memory stays flat however big the granth is.
   /// On failure or cancel the partial file is deleted. Returns the file size.
   Future<int> buildToFile(List<PdfSpec> specs, PdfStyle style, String path, {bool isolate = true}) async {
+    await ensurePdfFontsLoaded();
     _pending.clear();
     _pageCount = 0;
     cardPages = 0;

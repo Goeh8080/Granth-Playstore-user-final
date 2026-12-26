@@ -86,7 +86,7 @@ class CardPdf {
       final data = await flat.toByteData(format: ui.ImageByteFormat.rawRgba);
       flat.dispose();
       if (data == null) return null;
-      strips.add((rgba: data.buffer.asUint8List(), w: w, h: ph));
+      strips.add((rgba: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), w: w, h: ph));
     }
     if (strips.isEmpty) return null;
     return (strips: strips, ratio: ratio, width: size.width, height: size.height);

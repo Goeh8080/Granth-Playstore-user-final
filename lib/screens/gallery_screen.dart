@@ -1,5 +1,6 @@
 import '../util/io.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
@@ -13,13 +14,11 @@ import '../state/ui_prefs.dart';
 import '../theme/colors.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_cover_thumb.dart';
-import 'bhakti_bodh.dart';
 import '../widgets/granth_image.dart' show displayDecodeWidth;
 import '../widgets/zoom.dart';
 import '../widgets/live_panel.dart';
 import '../widgets/overlays.dart';
 import '../widgets/panel.dart';
-import '../theme/ios_transitions.dart';
 
 /// `qh` — Gallery: saved pictures and PDFs, with folders.
 class GalleryPanel extends StatefulWidget {
@@ -178,15 +177,20 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
     ]);
   }
 
-  void _openPdf(GalleryItem e) {
-    Navigator.of(context).push(granthRoute<void>(
-      builder: (_) => EbookReaderPage(
-        key: ValueKey('ebook-reader-gallery-${e.id}'),
-        book: GurujiBook(e.title, e.fileName.isEmpty ? 'book.pdf' : e.fileName),
-        pdfPath: e.filePath,
-        playOpen: false,
-      ),
-    ));
+  Future<void> _openPdf(GalleryItem e) async {
+    final name = e.fileName.isEmpty ? '${e.title}.pdf' : e.fileName;
+    if (kIsWeb) {
+      final path = e.filePath.trim();
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        await FileActions.openUrl('https://drive.google.com/viewerng/viewer?embedded=false&url=${Uri.encodeComponent(path)}');
+        return;
+      }
+      final ok = await FileActions.openWithChooser(e.filePath, name);
+      if (!ok) Toast.show('PDF खोलने में दिक्कत आई');
+      return;
+    }
+    final ok = await FileActions.openWithChooser(e.filePath, name);
+    if (!ok) Toast.show('PDF खोलने का ऐप नहीं मिला');
   }
 
   Widget _card(GalleryItem e) {

@@ -41,6 +41,19 @@ class NativeBridge {
     }
   }
 
+  /// Android: opens [path] through the system "Open with" chooser (ACTION_VIEW,
+  /// application/pdf, content:// URI with read permission), so the user picks Google Drive
+  /// PDF Viewer or any other PDF app. True when the chooser was shown, false when it could
+  /// not be; null off Android / when the native side does not know the call.
+  static Future<bool?> openPdfChooser(String path, String name) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<bool>('openPdfChooser', {'path': path, 'name': name});
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Keeps the screen awake while the app is on screen (window flag; off-device: no-op).
   static Future<void> keepScreenOn(bool on) async {
     try {

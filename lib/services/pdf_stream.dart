@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import '../util/io.dart';
+import '../util/io.dart' hide ZLibDecoder, ZLibEncoder;
+import '../util/zlib.dart';
 import 'dart:isolate';
 import 'dart:typed_data';
 

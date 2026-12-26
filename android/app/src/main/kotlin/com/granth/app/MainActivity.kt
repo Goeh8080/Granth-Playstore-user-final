@@ -2,6 +2,7 @@ package com.granth.app
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -204,12 +205,44 @@ class MainActivity : FlutterActivity() {
                 "pdfPageCount" -> pdfPageCount(call, result)
                 "renderPdfPage" -> renderPdfPage(call, result)
                 "openHighlighter" -> openHighlighter(call, result)
+                "openPdfChooser" -> openPdfChooser(call, result)
                 "exitApp" -> {
                     result.success(null)
                     finishAffinity()
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    /**
+     * App album / saved PDF: the system "Open with" chooser (ACTION_VIEW + application/pdf on a
+     * read-only content:// URI), so Google Drive PDF Viewer and other PDF apps are all offered.
+     * The file is copied to cache/hl-out/<stamp>/<name>, the folder HlFileProvider serves.
+     */
+    private fun openPdfChooser(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        if (path.isNullOrEmpty()) { result.success(false); return }
+        try {
+            val src = File(path)
+            if (!src.isFile) { result.success(false); return }
+            var name = (call.argument<String>("name") ?: src.name).replace(Regex("[\\/]"), "_")
+            if (!name.lowercase().endsWith(".pdf")) name = "$name.pdf"
+            val dir = File(HlFileProvider.outDir(this), "open-${System.currentTimeMillis()}").apply { mkdirs() }
+            val dst = File(dir, name)
+            src.copyTo(dst, overwrite = true)
+            val uri = HlFileProvider.outUri(this, dst)
+            val view = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/pdf")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            view.clipData = ClipData.newRawUri(name, uri)
+            val chooser = Intent.createChooser(view, "PDF खोलें")
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(chooser)
+            result.success(true)
+        } catch (e: Exception) {
+            Log.w("Granth", "openPdfChooser: $e")
+            result.success(false)
         }
     }
 

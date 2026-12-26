@@ -25,6 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Version comes from pubspec.yaml so 1.0.3+3 and 1.0.0+1 both pass the checks below.
+      - name: Read version from pubspec
+        run: |
+          ver="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}')"
+          echo "APP_VERSION_NAME=${ver%%+*}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=${ver##*+}" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -131,8 +138,8 @@ jobs:
           "$BT/aapt2" dump badging dist/granth-arm64-v8a.apk > "$RUNNER_TEMP/badging.txt"
           badge="$(grep -m1 '^package:' "$RUNNER_TEMP/badging.txt")"
           echo "$badge"
-          echo "$badge" | grep -q "name='$EXPECTED_PACKAGE' versionCode='3' versionName='1.0.3'" \
-            || { echo "::error::APK package/version is not $EXPECTED_PACKAGE 3 / 1.0.3"; exit 1; }
+          echo "$badge" | grep -q "name='$EXPECTED_PACKAGE' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" \
+            || { echo "::error::APK package/version is not $EXPECTED_PACKAGE $APP_VERSION_CODE / $APP_VERSION_NAME"; exit 1; }
 
       - name: Play Console checks on the AAB
         if: env.DO_SIGN == 'true'
@@ -175,8 +182,8 @@ jobs:
             case "$a" in "$EXPECTED_PACKAGE".*) ;; *) echo "::error::authority $a not under $EXPECTED_PACKAGE"; exit 1;; esac
           done || fail "provider authority outside $EXPECTED_PACKAGE"
           echo "all provider authorities under $EXPECTED_PACKAGE"
-          [ "$vc" = "3" ] || fail "versionCode $vc != 3"
-          [ "$vn" = "1.0.3" ] || fail "versionName $vn != 1.0.3"
+          [ "$vc" = "$APP_VERSION_CODE" ] || fail "versionCode $vc != $APP_VERSION_CODE"
+          [ "$vn" = "$APP_VERSION_NAME" ] || fail "versionName $vn != $APP_VERSION_NAME"
           if grep -E 'uses-permission[^>]*(AD_ID|ACCESS_ADSERVICES_)' "$M"; then fail "AD_ID / ADSERVICES permission in merged manifest"; fi
           echo "no AD_ID / ACCESS_ADSERVICES_* permissions"
           if grep -q 'android:debuggable="true"' "$M"; then fail "debuggable=true in manifest"; fi
@@ -200,8 +207,8 @@ jobs:
           rm -f "$RUNNER_TEMP/check.apks"
           echo "bundletool validate + build-apks OK"
           # Direct (unzipped) copies: the browser download is the .aab / .apk itself, not a zip.
-          cp "$AAB" "dist/Playstore-1.0.3.aab"
-          cp dist/granth-arm64-v8a.apk "dist/Playstore-1.0.3-arm64.apk"
+          cp "$AAB" "dist/Playstore-${APP_VERSION_NAME}.aab"
+          cp dist/granth-arm64-v8a.apk "dist/Playstore-${APP_VERSION_NAME}-arm64.apk"
 
       # t408: exactly TWO artifacts, each the bare file (upload-artifact v7 archive:false, no
       # zip, no side files): Playstore-1.0.3-arm64.apk (install on a phone) and
@@ -210,14 +217,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         with:
-          path: dist/Playstore-1.0.3.aab
+          path: dist/Playstore-${{ env.APP_VERSION_NAME }}.aab
           archive: false
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         with:
-          path: dist/Playstore-1.0.3-arm64.apk
+          path: dist/Playstore-${{ env.APP_VERSION_NAME }}-arm64.apk
           archive: false
           if-no-files-found: error
 
@@ -237,14 +244,14 @@ jobs:
           fi
           flutter build apk --release --split-per-abi --target-platform android-x64 $args
           mkdir -p emu
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk emu/Emulator-x86_64-1.0.3.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk emu/Emulator-x86_64-${APP_VERSION_NAME}.apk
           rm -f "$RUNNER_TEMP/dd.json"
 
       - uses: actions/upload-artifact@v7
         if: env.DO_SIGN == 'true'
         continue-on-error: true
         with:
-          path: emu/Emulator-x86_64-1.0.3.apk
+          path: emu/Emulator-x86_64-${{ env.APP_VERSION_NAME }}.apk
           archive: false
           if-no-files-found: warn
 
@@ -295,85 +302,3 @@ jobs:
           path: dist/Granth-Windows-${{ env.GRANTH_VERSION }}-Setup.exe
           archive: false
           if-no-files-found: error
-
-  # Dec 13: the same repo also builds the WEB app (Granth-Web merged in) and deploys it to
-  # Firebase Hosting (granth-management, live channel → granth-management.web.app /
-  # granth.wnmsolutions.com). Separate job: never blocks the Android / Windows files above.
-  # Web-only behaviour is chosen in code with kIsWeb (usage tracking with platform:web, Google popup login,
-  # iframe PDFs / YouTube, Worker CORS proxy). The Firebase web config comes from secrets.
-  web:
-    runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.2
-          cache: true
-      - run: flutter --version
-      - run: flutter pub get
-      - name: Build web (release, icon tree-shaking on, no source maps)
-        env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          APP_KEY: ${{ secrets.APP_KEY }}
-        run: |
-          set +x
-          # Usage tracking (CONTRACT §46): /presence/* needs X-App-Key, so the web build gets the same
-          # APP_KEY secret as the Android build (an identifier, compiled in; never printed).
-          appkey_args=""
-          if [ -n "$APP_KEY" ]; then
-            printf '{"APP_KEY":"%s"}' "$APP_KEY" > "$RUNNER_TEMP/dd.json"
-            appkey_args="--dart-define-from-file=$RUNNER_TEMP/dd.json"
-          fi
-          flutter build web --release --no-source-maps $appkey_args \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
-            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
-            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"
-          # Nothing debug-only is shipped (smaller download on 4G).
-          find build/web -name '*.map' -delete
-          # Hidden web files (LiteSpeed SPA rewrite + Android App Links) always ship with the build.
-          mkdir -p build/web/.well-known
-          cp web/.htaccess build/web/.htaccess
-          cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
-          # Offline service worker (Dec 14): stamp this build into sw.js, so every release is a new
-          # worker (fresh app-shell cache, old ones removed). Saved pages (granth-media-v1) stay.
-          BUILD_ID="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
-          sed -i "s/__GRANTH_BUILD__/${BUILD_ID}/" build/web/sw.js
-          grep -q "granth-shell-v2-' + BUILD" build/web/sw.js
-          grep -q "${BUILD_ID}" build/web/sw.js
-          # Flutter's own worker must not be registered over sw.js (custom flutter_bootstrap.js).
-          grep -q "no Flutter service worker" build/web/flutter_bootstrap.js || { echo "custom web/flutter_bootstrap.js was not used" >&2; exit 1; }
-          # Public pages for Google OAuth verification + the bundled मंगलाचरण (precached by sw.js).
-          for f in sw.js about/index.html about/logo.png privacy/index.html terms/index.html assets/assets/brand/aarti/manglacharan.m4a .htaccess .well-known/assetlinks.json; do
-            test -s "build/web/$f" || { echo "missing build/web/$f" >&2; exit 1; }
-          done
-          du -sh build/web
-      - uses: actions/upload-artifact@v4
-        with:
-          name: granth-web
-          path: build/web
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Check optional Hosting secret
-        id: hosting
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -n "$SA" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
-      - name: Deploy to Firebase Hosting (live)
-        if: steps.hosting.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
-          projectId: granth-management

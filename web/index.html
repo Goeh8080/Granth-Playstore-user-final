@@ -9,6 +9,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="ग्रंथ प्रबंधन">
   <meta name="theme-color" content="#7a1f1f">
+  <!-- Light mode only: ignore the phone's dark-mode setting. -->
+  <meta name="color-scheme" content="only light">
 
   <!-- 4G: open the connections the app needs while Flutter is still downloading. -->
   <link rel="preconnect" href="https://granth-admin.vedpuran8090.workers.dev" crossorigin>
@@ -40,22 +42,6 @@
       --gl-track: rgba(139, 30, 36, 0.12);
       --gl-badge-bg: rgba(139, 30, 36, 0.07);
       --gl-badge-fg: #8B1E24;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --gl-bg: #141110;
-        --gl-bg-accent-1: rgba(217, 119, 6, 0.14);
-        --gl-bg-accent-2: rgba(139, 30, 36, 0.18);
-        --gl-card: rgba(30, 25, 23, 0.86);
-        --gl-border: rgba(255, 235, 214, 0.09);
-        --gl-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.65), 0 4px 18px -6px rgba(0, 0, 0, 0.45);
-        --gl-title: #FAF3E8;
-        --gl-sub: #B8A79D;
-        --gl-ring: rgba(217, 119, 6, 0.28);
-        --gl-track: rgba(255, 235, 214, 0.12);
-        --gl-badge-bg: rgba(217, 119, 6, 0.14);
-        --gl-badge-fg: #F59E0B;
-      }
     }
     html, body {
       margin: 0;

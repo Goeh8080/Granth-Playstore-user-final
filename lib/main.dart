@@ -258,6 +258,8 @@ class _GranthAppState extends State<GranthApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       scrollBehavior: const BoundedScrollBehavior(),
       theme: buildTheme(ios: UiPrefs.I.theme == 'ios'),
+      // Light mode only (Android + Web): never follow a saved or system dark mode.
+      themeMode: ThemeMode.light,
       builder: (context, child) => ValueListenableBuilder<double>(
         // Settings → अक्षर का आकार: a factor on the phone's own text size, same 1.3 cap.
         valueListenable: UiPrefs.I.textFactor,

@@ -61,7 +61,8 @@ void main() {
       final page = t.widget<Scaffold>(
         find.byKey(const ValueKey('counter-page')),
       );
-      expect(page.backgroundColor, const Color(0xFF0D1015));
+      // Light mode only: even counter.theme 'dark' keeps the light counter page.
+      expect(page.backgroundColor, const Color(0xFFFFF6EC));
 
       ContentManifest.I.debugSet(
         const ParsedContent(hasCounter: true, counterTheme: 'light'),

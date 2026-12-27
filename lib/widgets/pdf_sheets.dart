@@ -17,6 +17,7 @@ import '../services/gallery_service.dart';
 import '../services/pdf_builder.dart';
 import '../services/pdf_notify.dart';
 import '../services/pdf_queue.dart';
+import '../highlighter/highlight_pdf.dart';
 import '../services/remote_config.dart';
 import '../state/router.dart';
 import '../services/storage_inventory.dart';
@@ -231,7 +232,15 @@ Widget _doneActions(BuildContext context, PdfJob j, VoidCallback refresh) => Pad
             child: SheetButton(label: 'सेव', icon: 'folder-down', onTap: () => _saveToGallery(context, j)),
           ),
           const SizedBox(width: 10),
-          const Expanded(child: SizedBox()),
+          Expanded(
+            // Highlight PDF: opens the highlighter with this generated PDF already loaded.
+            child: SheetButton(
+              key: ValueKey('pdf-highlight-${j.id}'),
+              label: 'Highlight PDF',
+              icon: 'highlighter',
+              onTap: () => openHighlightPdfFile(j.filePath!, j.fileName),
+            ),
+          ),
         ],
       ),
     ],
@@ -765,11 +774,23 @@ class _SettingsState extends State<_Settings> {
     ),
   );
 
-  /// Two pills "चालू" / "बंद" under a heading (same look as the layout picks).
-  Widget _toggle(String id, String title, bool on, ValueChanged<bool> set) => _block(title, [
-    Pill(key: ValueKey('set-$id-on'), direct: true, label: 'चालू', tone: on ? PillTone.maroon : PillTone.plain, onTap: () => set(true)),
-    Pill(key: ValueKey('set-$id-off'), direct: true, label: 'बंद', tone: on ? PillTone.plain : PillTone.maroon, onTap: () => set(false)),
-  ]);
+  /// One smooth on/off switch on the right of its heading.
+  Widget _toggle(String id, String title, bool on, ValueChanged<bool> set) => _switchRow(id, title, on, set, onLabel: 'चालू', offLabel: 'बंद');
+
+  Widget _switchRow(String id, String title, bool on, ValueChanged<bool>? set, {required String onLabel, required String offLabel}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(title, style: GText.sans(size: 16, weight: FontWeight.w700, color: GColors.maroon)),
+        ),
+        const SizedBox(width: 12),
+        Text(on ? onLabel : offLabel, style: GText.sans(size: 13, weight: FontWeight.w600, color: on ? GColors.maroon : GColors.muted)),
+        const SizedBox(width: 6),
+        _PillSwitch(id: id, on: on, onChanged: set),
+      ],
+    ),
+  );
 
   Future<void> _reset(BuildContext context) async {
     final ok = await confirmPop(context, 'सारी सेटिंग पहले जैसी (डिफ़ॉल्ट) हो जाएँगी। डाउनलोड किए ग्रंथ, पेज और PDF नहीं हटेंगे।');
@@ -834,26 +855,22 @@ class _SettingsState extends State<_Settings> {
                     ),
                   ),
                 ]),
-                _block(UiPrefs.I.taskbarForced ? 'नीचे की टैब पट्टी · एडमिन द्वारा नियंत्रित (Managed by admin)' : 'नीचे की टैब पट्टी', [
-                  Pill(
-                    key: const ValueKey('set-taskbar-on'),
-                    direct: true,
-                    label: 'चालू',
-                    tone: UiPrefs.I.taskbar ? PillTone.maroon : PillTone.plain,
-                    onTap: UiPrefs.I.taskbarForced ? null : () => UiPrefs.I.taskbar = true,
-                  ),
-                  Pill(
-                    key: const ValueKey('set-taskbar-off'),
-                    direct: true,
-                    label: 'बंद',
-                    tone: UiPrefs.I.taskbar ? PillTone.plain : PillTone.maroon,
-                    onTap: UiPrefs.I.taskbarForced ? null : () => UiPrefs.I.taskbar = false,
-                  ),
-                ]),
-                _block('एनिमेशन', [
-                  Pill(key: const ValueKey('set-anim-on'), direct: true, label: 'चालू', tone: UiPrefs.I.animations ? PillTone.maroon : PillTone.plain, onTap: () => UiPrefs.I.animations = true),
-                  Pill(key: const ValueKey('set-anim-low'), direct: true, label: 'कम', tone: UiPrefs.I.animations ? PillTone.plain : PillTone.maroon, onTap: () => UiPrefs.I.animations = false),
-                ]),
+                _switchRow(
+                  'taskbar',
+                  UiPrefs.I.taskbarForced ? 'नीचे की टैब पट्टी · एडमिन द्वारा नियंत्रित (Managed by admin)' : 'नीचे की टैब पट्टी',
+                  UiPrefs.I.taskbar,
+                  UiPrefs.I.taskbarForced ? null : (v) => UiPrefs.I.taskbar = v,
+                  onLabel: 'चालू',
+                  offLabel: 'बंद',
+                ),
+                _switchRow(
+                  'anim',
+                  'एनिमेशन',
+                  UiPrefs.I.animations,
+                  (v) => UiPrefs.I.animations = v,
+                  onLabel: 'चालू',
+                  offLabel: 'कम',
+                ),
               ],
               if (widget.section == 'sync') ...[
                 _section('sync', 'सिंक / ऑफ़लाइन', 'refresh-cw'),
@@ -1157,4 +1174,81 @@ Future<bool> openExit(BuildContext context) async {
     ),
   );
   return r ?? false;
+}
+
+/// Modern pill switch. The left half carries the old `set-<id>-off` key and turns it off,
+/// the right half `set-<id>-on` turns it on; tapping the thumb toggles.
+class _PillSwitch extends StatelessWidget {
+  const _PillSwitch({required this.id, required this.on, required this.onChanged});
+  final String id;
+  final bool on;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    void set(bool v) {
+      if (enabled && v != on) onChanged!(v);
+    }
+
+    return Semantics(
+      toggled: on,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            width: 64,
+            height: 40,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: on ? GColors.maroon : GColors.creamDark,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: on ? GColors.maroon : GColors.goldLight, width: 1.2),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TapTarget(
+                          key: ValueKey(id == 'anim' ? 'set-anim-low' : 'set-$id-off'),
+                          onTap: enabled ? () => set(false) : null,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                      Expanded(
+                        child: TapTarget(
+                          key: ValueKey('set-$id-on'),
+                          onTap: enabled ? () => set(true) : null,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IgnorePointer(
+                  child: AnimatedAlign(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 3, offset: Offset(0, 1))],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ),
+    );
+  }
 }

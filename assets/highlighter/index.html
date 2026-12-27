@@ -299,17 +299,17 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
 #imgViewerImg { max-width: 95vw; max-height: 85vh; border-radius: 8px; object-fit: contain; }
 </style>
 </head>
-<body>
+<body class="light-theme">
 
 <header>
   <div class="header-title">📷 Photo Merger & Highlighter</div>
   <div class="header-actions">
-    <button onclick="toggleTheme()" id="themeToggleBtn" style="padding:5px 10px; font-size:13px; font-weight:bold; background:var(--bg-input);">🌓 Theme</button>
+    <button onclick="toggleTheme()" id="themeToggleBtn" hidden style="padding:5px 10px; font-size:13px; font-weight:bold; background:var(--bg-input);">🌓 Theme</button>
     <div class="menu-container">
       <button class="three-dot-btn" onclick="toggleMainMenu(event)">⋮</button>
       <div id="mainDropdownMenu" class="menu-dropdown">
         <button class="menu-item" onclick="openGalleryModal()"><span style="font-size:15px">🖼️</span> In-App Album / Gallery</button>
-        <button class="menu-item" onclick="toggleTheme()"><span style="font-size:15px">🌓</span> Switch Theme</button>
+        <button class="menu-item" onclick="toggleTheme()" hidden><span style="font-size:15px">🌓</span> Switch Theme</button>
         <button class="menu-item" onclick="confirmAndReload()"><span style="font-size:15px">🔄</span> Reset / Reload</button>
       </div>
     </div>
@@ -727,11 +727,16 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
 
 <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script>if (!window.pdfjsLib) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"><\/script>');</script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>if (!window.jspdf) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>');</script>
 
 <script>
 function toggleTheme() {
+  // Light mode only.
+  document.body.classList.add('light-theme');
+  return;
   const isLight = document.body.classList.toggle('light-theme');
   localStorage.setItem('app_theme_mode', isLight ? 'light' : 'dark');
   showToast(isLight ? "☀️ Light Blue Theme On" : "🌙 Dark Theme On");
@@ -739,10 +744,8 @@ function toggleTheme() {
 }
 
 function initTheme() {
-  const savedTheme = localStorage.getItem('app_theme_mode');
-  if (savedTheme === 'light') {
-    document.body.classList.add('light-theme');
-  }
+  // Light mode only: ignore any saved dark choice.
+  document.body.classList.add('light-theme');
 }
 initTheme();
 
@@ -3899,6 +3902,68 @@ function applyScan(){
 
 getDB();
 updateGridOptions();
+</script>
+
+/* Granth app: auto-load the PDF generated just before opening Highlight PDF (?autoload=1).
+   Android: the app's local server hands it over at /__pending.pdf (once).
+   Web: the app leaves it in IndexedDB granth_pending_highlight_pdf / pdf / "pending". */
+(function () {
+  if (!/[?&]autoload=1/.test(location.search)) return;
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var r = indexedDB.open('granth_pending_highlight_pdf', 1);
+      r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('pdf')) r.result.createObjectStore('pdf'); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  function takeDb() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction('pdf', 'readwrite');
+        var st = tx.objectStore('pdf');
+        var g = st.get('pending');
+        g.onsuccess = function () { var v = g.result || null; if (v) st.delete('pending'); resolve(v); };
+        g.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function takeServer() {
+    if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch('__pending.pdf', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) return null;
+      var name = r.headers.get('x-granth-name') || '';
+      try { name = decodeURIComponent(name); } catch (e) {}
+      return r.arrayBuffer().then(function (ab) { return ab && ab.byteLength ? { bytes: new Uint8Array(ab), name: name } : null; });
+    }).catch(function () { return null; });
+  }
+  function take() {
+    return takeServer().then(function (rec) {
+      if (rec) return rec;
+      return takeDb().then(function (v) {
+        if (!v || !v.blob) return null;
+        var blob = v.blob;
+        var buf = blob.arrayBuffer ? blob.arrayBuffer() : new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsArrayBuffer(blob); });
+        return buf.then(function (ab) { return { bytes: new Uint8Array(ab), name: v.name || '' }; });
+      });
+    });
+  }
+  function load(rec) {
+    return pdfjsLib.getDocument(rec.bytes).promise.then(function (doc) {
+      currentLoadedPdfDoc = doc;
+      document.getElementById('pdfInfoText').innerText = 'PDF Loaded (Total Pages: ' + doc.numPages + ')' + (rec.name ? ' - ' + rec.name : '');
+      document.getElementById('pdfControls').style.display = 'flex';
+      document.getElementById('pdfPageInput').value = '1-' + doc.numPages;
+      if (typeof showToast === 'function') showToast('PDF अपने-आप लोड हो गई');
+    });
+  }
+  var tries = 0;
+  function start() {
+    if (!window.pdfjsLib) { if (++tries < 200) setTimeout(start, 150); return; }
+    take().then(function (rec) { if (rec && rec.bytes) return load(rec); }).catch(function (e) { console.warn('autoload failed', e); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
 </script>
 </body>
 </html>

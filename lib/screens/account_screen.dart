@@ -112,9 +112,11 @@ class AccountPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 14),
+                    const _SavedProfileSummary(),
                     SheetButton(
                       key: const ValueKey('account-edit-profile'),
                       icon: 'edit-3',
+                      primary: true,
                       label: 'प्रोफ़ाइल संपादित करें',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(builder: (_) => const UserProfileScreen(mandatory: false)),
@@ -437,6 +439,67 @@ class _SupportPageState extends State<SupportPage> {
         // T184 item 6: no reply form here; a tap opens the two-way chat.
         for (final t in s.tickets) TicketRow(t: t),
       ]);
+    },
+  );
+}
+
+/// The saved profile (8 fields) shown on the account page, above the Edit Profile button.
+class _SavedProfileSummary extends StatefulWidget {
+  const _SavedProfileSummary();
+  @override
+  State<_SavedProfileSummary> createState() => _SavedProfileSummaryState();
+}
+
+class _SavedProfileSummaryState extends State<_SavedProfileSummary> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(UserProfileService.I.checkIfNeeded());
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: UserProfileService.I,
+    builder: (context, _) {
+      final p = UserProfileService.I.profile;
+      if (p == null) return const SizedBox.shrink();
+      final rows = <(String, String)>[
+        ('नाम', p.name),
+        ('उपनाम', p.surname),
+        ('मोबाइल', p.mobile),
+        ('उम्र', p.age > 0 ? '${p.age}' : ''),
+        ('देश', p.country),
+        ('राज्य', p.state),
+        ('ज़िला', p.district),
+        ('शहर', p.city),
+      ].where((r) => r.$2.trim().isNotEmpty).toList();
+      if (rows.isEmpty) return const SizedBox.shrink();
+      return Container(
+        key: const ValueKey('account-profile-summary'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: GColors.paper,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: GColors.goldLight),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final r in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 72, child: Text(r.$1, style: GText.sans(size: 13.5, weight: FontWeight.w700, color: GColors.brown))),
+                    Expanded(child: Text(r.$2, style: GText.sans(size: 14, color: GColors.text))),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
     },
   );
 }

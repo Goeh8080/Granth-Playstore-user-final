@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../services/file_actions.dart';
 import '../services/gallery_service.dart';
+import '../highlighter/highlight_pdf.dart';
 import '../services/search.dart';
 import '../services/storage.dart';
 import '../state/places.dart';
@@ -231,6 +232,13 @@ class _GalleryPanelState extends State<GalleryPanel> with LivePanel {
               Toast.show(ok ? (pdf ? 'Downloads में सेव हो गया' : 'एल्बम में सेव हो गया') : 'Download failed');
             }),
             Pill(label: 'शेयर', onTap: () => FileActions.shareFile(e.filePath, e.fileName)),
+            if (pdf && !e.filePath.startsWith('http'))
+              Pill(
+                key: ValueKey('album-highlight-${e.id}'),
+                icon: 'highlighter',
+                label: 'Highlight PDF',
+                onTap: () => openHighlightPdfFile(e.filePath, e.fileName.isEmpty ? '${e.title}.pdf' : e.fileName),
+              ),
             if (_folders.isNotEmpty) _FolderSelect(item: e, folders: _folders),
             Pill(icon: 'trash-2', label: 'हटाएँ', onTap: () => _delete(e)),
           ]),

@@ -57,12 +57,7 @@ class NaamCounter extends ChangeNotifier {
 }
 
 /// Whether the counter page should use the dark (reference) look.
-bool counterPageIsDark(BuildContext context) {
-  final mode = ContentManifest.I.counterTheme;
-  if (mode == 'dark') return true;
-  if (mode == 'light') return false;
-  return Theme.of(context).brightness == Brightness.dark;
-}
+bool counterPageIsDark(BuildContext context) => false; // light mode only
 
 /// Top-bar entry, styled exactly like the Settings [_MastBtn] (44/38, white 8 %
 /// fill, gold 45 % border, 12 radius) with a redesigned gold counter mark.

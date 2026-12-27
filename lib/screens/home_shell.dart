@@ -12,7 +12,7 @@ import '../widgets/zoom.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
-import '../highlighter/highlighter_launcher.dart';
+import '../highlighter/highlight_pdf.dart';
 import '../services/catalog_store.dart';
 import '../services/content_manifest.dart';
 import '../services/remote_config.dart';
@@ -1004,8 +1004,8 @@ class _NavMenu extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: RemoteConfig.I,
     builder: (context, _) {
-      // Web build: no Photo Highlighter (it needs the phone's local server / WebView).
-      final items = kIsWeb ? _items.where((it) => it.$1 != 'highlighter').toList() : _items;
+      // Web build: the highlighter is the bundled page, opened in a new browser tab.
+      final items = _items;
       return AnimatedSize(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
@@ -1056,7 +1056,7 @@ class _NavMenu extends StatelessWidget {
             YoutubePramaanPage.open(context);
             return;
           }
-          if (!kIsWeb) HighlighterLauncher.open(context);
+          openHighlightPdf();
         },
         scale: 0.98,
         child: Stack(

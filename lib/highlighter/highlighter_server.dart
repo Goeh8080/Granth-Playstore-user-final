@@ -104,6 +104,10 @@ String hlContentType(String path) {
 
 class HighlighterServer {
   HighlighterServer({this.cacheDir, this.loadAsset, this.fetchUpstream});
+
+  /// PDF passed into the highlighter on its next open (?autoload=1); served once at /__pending.pdf.
+  Uint8List? pendingPdf;
+  String pendingPdfName = 'granth.pdf';
   static HighlighterServer I = HighlighterServer();
 
   /// Where the downloaded libraries are kept (set before [start]; default: app storage).
@@ -307,6 +311,23 @@ class HighlighterServer {
       final path = r.uri.path;
       if (r.method != 'GET' && r.method != 'HEAD') {
         res.statusCode = 405;
+        return;
+      }
+      if (path == '/__pending.pdf') {
+        // Highlight PDF hand-off: the PDF the app generated just before opening this page.
+        // Handed out once, never cached.
+        final bytes = pendingPdf;
+        pendingPdf = null;
+        res.headers.set('cache-control', 'no-store');
+        if (bytes == null || bytes.isEmpty || r.method == 'HEAD') {
+          res.statusCode = 404;
+          return;
+        }
+        res.headers
+          ..contentType = ContentType('application', 'pdf')
+          ..set('x-granth-name', Uri.encodeComponent(pendingPdfName));
+        res.headers.contentLength = bytes.length;
+        res.add(bytes);
         return;
       }
       if (path == '/__status') {

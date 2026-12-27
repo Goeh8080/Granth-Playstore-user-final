@@ -4,6 +4,7 @@
 // Chrome. The rest of the app only calls [HighlighterLauncher.open].
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -55,6 +56,12 @@ class HighlighterLauncher {
 
   static Future<void> open(BuildContext context) => opener(context);
 
+  /// Opens the highlighter empty (menu entry).
+  static Future<void> openEmpty() => openWith();
+
+  /// Opens the highlighter with [pdf] already loaded (Highlight PDF hand-off).
+  static Future<void> openWithPdf(Uint8List pdf, String name) => openWith(pdf: pdf, pdfName: name);
+
   /// Starts the local server, pauses the background download, opens the Activity and waits
   /// until it is closed. Dependencies are parameters so tests can run it without a device.
   @visibleForTesting
@@ -64,6 +71,8 @@ class HighlighterLauncher {
     Future<HlNet> Function()? net,
     bool? keepAwake,
     VoidCallback Function()? hold,
+    Uint8List? pdf,
+    String pdfName = 'granth.pdf',
   }) async {
     if (_busy) return; // a second tap while it is opening
     _busy = true;
@@ -74,11 +83,16 @@ class HighlighterLauncher {
       release = (hold ?? ImageStore.I.holdBackground)();
       srv.cacheDir ??= Directory('${Store.I.root.path}/highlighter');
       final origin = await srv.start();
+      final handoff = pdf != null && pdf.isNotEmpty;
+      if (handoff) {
+        srv.pendingPdf = pdf;
+        srv.pendingPdfName = pdfName;
+      }
       final n = await (net ?? _checkNet)();
       srv.notice = () => highlighterNotice(allCached: srv.allCached, online: n.online, wifiOnlyWaiting: n.wifiOnlyWaiting, prefetch: srv.prefetch.value, missed: srv.missedOffline.value);
       // First open: save OCR / scan libraries for offline use (the page also fetches on demand).
       if (n.online && !n.wifiOnlyWaiting && !srv.allCached && CatalogStore.offlineModeOn()) unawaited(srv.prefetchAll());
-      final ok = await (launch ?? ((u, k) => NativeBridge.openHighlighter(u, keepAwake: k)))(origin.toString(), keepAwake ?? UiPrefs.I.keepAwake);
+      final ok = await (launch ?? ((u, k) => NativeBridge.openHighlighter(u, keepAwake: k)))(handoff ? origin.resolve('?autoload=1').toString() : origin.toString(), keepAwake ?? UiPrefs.I.keepAwake);
       if (!ok) Toast.show('Photo Highlighter नहीं खुल सका');
     } catch (_) {
       Toast.show('Photo Highlighter नहीं खुल सका');

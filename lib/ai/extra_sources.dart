@@ -28,8 +28,8 @@ const String kTopicLabel = 'विषय';
 const int kMaxNoteCands = 2;
 const int kMaxTopicCands = 2;
 
-bool isNoteId(int id) => id >= kNoteIdBase && id < kTopicIdBase;
-bool isTopicId(int id) => id >= kTopicIdBase;
+bool isNoteId(Object id) => id is int && id >= kNoteIdBase && id < kTopicIdBase;
+bool isTopicId(Object id) => id is int && id >= kTopicIdBase;
 
 class AdminNote {
   const AdminNote({

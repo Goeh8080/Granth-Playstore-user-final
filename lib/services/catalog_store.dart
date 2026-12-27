@@ -22,6 +22,7 @@ import 'image_cache.dart';
 import 'native_bridge.dart';
 import 'search.dart';
 import 'storage.dart';
+import 'vip_catalog.dart';
 import 'web_offline.dart';
 import 'notification_log.dart';
 import '../util/log.dart';
@@ -159,7 +160,28 @@ class CatalogStore extends ChangeNotifier {
   Catalog _raw = Catalog.empty();
   Set<String> _hidden = const {};
 
-  Catalog _view(Catalog c) => _hidden.isEmpty
+  Catalog _view(Catalog c) {
+    final v = _visible(stripVip(c));
+    return mergeVipCatalog(v, VipCatalogService.I.vip);
+  }
+
+  bool _vipListening = false;
+
+  /// VIP lists changed (loaded after login / sync, or cleared on logout): rebuild the view.
+  void _onVipChanged() {
+    _catalog = _view(_raw);
+    _catalogChanged();
+    notifyListeners();
+  }
+
+  void _listenVip() {
+    if (_vipListening) return;
+    _vipListening = true;
+    VipCatalogService.I.addListener(_onVipChanged);
+    VipCatalogService.I.start();
+  }
+
+  Catalog _visible(Catalog c) => _hidden.isEmpty
       ? c
       : Catalog(
           topics: c.topics,
@@ -285,6 +307,7 @@ class CatalogStore extends ChangeNotifier {
 
   Future<void> _doBoot() async {
     booted = true;
+    _listenVip();
     offlineIds = _loadOfflineIds();
     // Settings restored by Android backup on a new install can say "saved offline" while the
     // pictures are not on this phone yet: start from a clean list then.
@@ -548,6 +571,8 @@ class CatalogStore extends ChangeNotifier {
     unawaited(FeedbackReplyService.I.poll());
     unawaited(AiFeedback.I.flush());
     unawaited(AiV2Flow.I.flushReports());
+    // VIP (Limited) granths of the signed-in user ride along with every catalog sync.
+    unawaited(VipCatalogService.I.refresh());
     if (!silent) {
       status = SyncStatus.syncing;
       error = null;

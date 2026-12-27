@@ -9,6 +9,7 @@ import '../util/io.dart';
 
 import '../services/storage.dart';
 import 'chat_actions.dart';
+import '../services/vip_catalog.dart';
 import 'ai_client.dart' show AiCorrection, AiRef, BookSource, parseRefs, parseSources, QuizResult, QuizQuestion;
 
 const int kMaxChats = 50;
@@ -17,7 +18,7 @@ const int kMaxMessageChars = 8000;
 const int kTitleChars = 48;
 
 class ChatMsg {
-  const ChatMsg({required this.role, required this.text, this.cited = const [], this.at = 0, this.ref, this.ask, this.sources = const [], this.refs = const [], this.correction, this.quizResult, this.quizQuestion, this.quizSelection, this.actions = const []});
+  const ChatMsg({required this.role, required this.text, this.cited = const [], this.at = 0, this.ref, this.ask, this.sources = const [], this.refs = const [], this.correction, this.quizResult, this.quizQuestion, this.quizSelection, this.actions = const [], this.vipCitations = const []});
 
   /// ज्ञान चर्चा verdict shown as a right / wrong / neutral chip under this answer.
   final QuizResult? quizResult;
@@ -25,8 +26,8 @@ class ChatMsg {
   final String? quizSelection;
 
   /// The option tapped, kept on the question message before the verdict arrives.
-  ChatMsg picked(String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: quizResult, quizQuestion: quizQuestion, quizSelection: selected, actions: actions);
-  ChatMsg graded(QuizResult result, String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: result, quizQuestion: quizQuestion, quizSelection: selected, actions: actions);
+  ChatMsg picked(String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: quizResult, quizQuestion: quizQuestion, quizSelection: selected, actions: actions, vipCitations: vipCitations);
+  ChatMsg graded(QuizResult result, String selected) => ChatMsg(role: role, text: text, cited: cited, at: at, ref: ref, ask: ask, sources: sources, refs: refs, correction: correction, quizResult: result, quizQuestion: quizQuestion, quizSelection: selected, actions: actions, vipCitations: vipCitations);
 
   /// Tappable app references (assistant messages only; Worker w3+).
   final List<AiRef> refs;
@@ -52,6 +53,9 @@ class ChatMsg {
 
   /// Praman ids the answer cited (assistant messages only).
   final List<int> cited;
+
+  /// VIP pramaans (vip_p_*) the answer cited, kept with their own picture and details.
+  final List<VipCitation> vipCitations;
   final int at;
 
   bool get isUser => role == 'user';
@@ -61,6 +65,7 @@ class ChatMsg {
     'role': role,
     'text': text,
     if (cited.isNotEmpty) 'cited': cited,
+    if (vipCitations.isNotEmpty) 'vip_citations': [for (final v in vipCitations) v.toJson()],
     'at': at,
     'ref': ?ref,
     'ask': ?ask,
@@ -79,7 +84,10 @@ class ChatMsg {
     final text = j['text'];
     if ((role != 'user' && role != 'assistant' && role != 'admin') || text is! String) return null;
     final c = j['cited'];
+    final vip = vipCitationsFromJson(j['vip_citations']);
+    if (vip.isNotEmpty) VipCitationStore.I.remember(vip);
     return ChatMsg(
+      vipCitations: vip,
       role: role as String,
       text: text.length > kMaxMessageChars ? text.substring(0, kMaxMessageChars) : text,
       cited: [

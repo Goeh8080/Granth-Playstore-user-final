@@ -22,6 +22,7 @@ import '../services/ai_feedback.dart';
 import '../services/api.dart';
 import '../services/card_pdf.dart';
 import '../services/catalog_store.dart';
+import '../services/vip_catalog.dart';
 import '../services/file_actions.dart';
 import '../state/places.dart';
 import '../state/router.dart';
@@ -548,7 +549,13 @@ class _AnswerBubbleState extends State<AnswerBubble> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable:AiV2Flow.I,builder:(context,_)=>_answer(context));
   Widget _answer(BuildContext context) {
-    final cited = [for (final id in msg.cited) ?widget.find(id)];
+    final cited = [
+      for (final id in msg.cited) ?widget.find(id),
+      // VIP citations: the catalog copy when this user may browse it, else the citation's own
+      // picture, title, granth, page and description (any user may open a cited VIP pramaan).
+      for (final v in msg.vipCitations)
+        ?resolveVipCitation(v.id, catalog: CatalogStore.I.pramans, citation: v),
+    ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -821,7 +828,7 @@ class PramanPreview extends StatelessWidget {
                     child: AiOpenButton(
                       label: 'खोलें',
                       compact: true,
-                      onTap: () => AppNav.I.openLink('#/pramans?praman=${Uri.encodeQueryComponent(p.id)}'),
+                      onTap: () => openPraman(p),
                     ),
                   ),
                 ],

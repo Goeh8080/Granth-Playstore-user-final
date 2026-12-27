@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/analytics.dart';
 import '../services/api.dart';
 import '../services/catalog_store.dart';
+import '../services/vip_catalog.dart';
 import '../services/file_actions.dart';
 import '../services/order.dart';
 import '../services/search.dart';
@@ -75,6 +76,13 @@ class _PramansPanelState extends State<PramansPanel> with LivePanel {
         all.where((t) => !((e.topicId != null && t.topicId != e.topicId) || (e.granthId != null && t.granthId != e.granthId) || (e.pramanId != null && t.id != e.pramanId))).toList(),
         granth?.title ?? '',
       );
+      // A VIP pramaan cited by Tatv AI that this user cannot browse: show the citation's own
+      // picture and details, remembered for this app run (and restored from the saved chat).
+      final pid = e.pramanId;
+      if (_filtered.isEmpty && pid != null && isVipPramanId(pid) && e.topicId == null && e.granthId == null) {
+        final cited = resolveVipCitation(pid, catalog: all);
+        if (cited != null) _filtered = [cited];
+      }
     }
     final rows = searchRows(_filtered, _q, CatalogStore.I.pramanDoc);
     _log.track(_q, rows.length);
@@ -165,7 +173,11 @@ bool _linkMissing(CatalogStore s, GRoute e, Topic? topic, Granth? granth) {
   if (!s.hasData || s.status == SyncStatus.syncing || s.status == SyncStatus.booting) return false;
   if (e.topicId != null && topic == null) return true;
   if (e.granthId != null && granth == null) return true;
-  if (e.pramanId != null && !s.pramans.any((p) => p.id == e.pramanId)) return true;
+  if (e.pramanId != null && !s.pramans.any((p) => p.id == e.pramanId)) {
+    final pid = e.pramanId!;
+    if (isVipPramanId(pid) && resolveVipCitation(pid, catalog: s.pramans) != null) return false;
+    return true;
+  }
   return false;
 }
 

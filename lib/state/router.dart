@@ -59,7 +59,7 @@ class GRoute {
       final s = g == null ? null : v('s');
       return GRoute(Panel.granths, religionId: r, groupId: g, subId: s);
     }
-    if (path.startsWith('/pramans')) return GRoute(Panel.pramans, topicId: v('topic'), granthId: v('granth'), pramanId: v('id'));
+    if (path.startsWith('/pramans')) return GRoute(Panel.pramans, topicId: v('topic'), granthId: v('granth'), pramanId: v('id') ?? v('praman'));
     if (path.startsWith('/bhakti/books')) return const GRoute(Panel.bhakti, legalPage: 'books');
     if (path.startsWith('/bhakti/aarti')) return const GRoute(Panel.bhakti, legalPage: 'aarti');
     if (path.startsWith('/bhakti')) return const GRoute(Panel.bhakti);

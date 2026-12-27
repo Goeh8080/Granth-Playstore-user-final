@@ -13,6 +13,7 @@ import '../config.dart';
 import '../services/analytics.dart';
 import '../services/firebase_bridge.dart';
 import '../services/remote_config.dart';
+import '../services/vip_catalog.dart' show VipCitation, parseVipCitations;
 import 'retriever.dart';
 
 /// One earlier turn sent along as context.
@@ -38,6 +39,7 @@ class AiAnswer {
     this.correction,
     this.nextQuestion,
     this.quizResult,
+    this.vipCitations = const [],
   });
   final String answer;
 
@@ -47,6 +49,10 @@ class AiAnswer {
   /// ज्ञान चर्चा: the verdict on a `quiz_reply_to` answer; null when absent.
   final QuizResult? quizResult;
   final List<int> cited;
+
+  /// VIP pramaans (vip_p_*) this answer cited, with the details the Worker sent, so any user
+  /// can open the cited picture even without VIP browse access.
+  final List<VipCitation> vipCitations;
   final String provider;
 
   /// Explicit server "not found" signal; null when the Worker did not send one.
@@ -372,6 +378,7 @@ AiAnswer parseAskResponse(int status, String body) {
         return AiAnswer(
           answer: a.trim(),
           cited: parseCited(json['cited']),
+          vipCitations: parseVipCitations(json),
           provider: p is String ? p : '',
           notFound: parseNotFound(json),
           found: json['found'] is bool ? json['found'] as bool : null,

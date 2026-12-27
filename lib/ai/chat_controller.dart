@@ -12,6 +12,7 @@ import '../services/notification_log.dart';
 import '../services/admin_sync.dart';
 import '../services/analytics.dart';
 import '../services/catalog_store.dart';
+import '../services/vip_catalog.dart';
 import '../services/pdf_notify.dart';
 import 'ai_client.dart';
 import 'cannot_answer.dart';
@@ -371,6 +372,7 @@ class ChatController extends ChangeNotifier {
         return;
       }
       if (replyTo != null && quiz?.q.id == replyTo) quiz = null;
+      if (a.vipCitations.isNotEmpty) VipCitationStore.I.remember(a.vipCitations);
       final known = <int>[
         for (final id in a.cited)
           if (Retriever.I.praman(id) != null) id,
@@ -412,6 +414,7 @@ class ChatController extends ChangeNotifier {
           refs: a.refs,
           correction: a.correction,
           quizResult: inQuiz ? a.quizResult : null,
+          vipCitations: a.vipCitations,
         ),
       );
       }

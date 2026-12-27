@@ -753,7 +753,7 @@ void main() {
         expect(
           client.last
               .where((c) => !isNoteId(c.id) && !isTopicId(c.id))
-              .every((c) => c.id < kNoteIdBase),
+              .every((c) => c.id is int && (c.id as int) < kNoteIdBase),
           isTrue,
         );
         expect(client.last.length, lessThanOrEqualTo(12));

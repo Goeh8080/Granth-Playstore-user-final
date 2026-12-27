@@ -174,7 +174,7 @@ List<String> _grams(String stem) {
 /// What the isolate builds. Only lists, maps, numbers and strings: it is sent back as it is.
 class RetrievalIndex {
   RetrievalIndex(this.ids, this.dl, this.avgdl, this.postings, this.roman);
-  final List<int> ids; // praman id per document
+  final List<int> ids; // praman id per document (VIP `vip_p_*` ids get a negative surrogate)
   final List<double> dl;
   final double avgdl;
 
@@ -199,7 +199,7 @@ RetrievalIndex buildIndex(List<RawDoc> docs) {
   final vocab = <String>{};
   for (var d = 0; d < docs.length; d++) {
     final f = docs[d];
-    ids.add(int.tryParse(f[0]) ?? -1);
+    ids.add(int.tryParse(f[0]) ?? surrogateVipId(d));
     final tf = <String, double>{};
     var len = 0.0;
     for (var k = 0; k < _fieldWeights.length; k++) {
@@ -324,7 +324,8 @@ List<Hit> searchIndex(RetrievalIndex ix, String question, {int k = 12, String? c
 /// The excerpt the Worker gets for a praman.
 class Candidate {
   const Candidate({required this.id, required this.title, required this.text, required this.granth});
-  final int id;
+  /// PHP praman id (int), or the VIP string id (`vip_p_*`) sent as-is to the Worker.
+  final Object id;
   final String title;
   final String text;
   final String granth;
@@ -343,12 +344,16 @@ Candidate candidateOf(Praman p) {
   // praman that is all there is.
   final text = [p.topicTitle, p.description].where((e) => e.trim().isNotEmpty).join(' — ');
   return Candidate(
-    id: int.tryParse(p.id) ?? -1,
+    id: int.tryParse(p.id) ?? p.id,
     title: _clip(p.title, 160),
     text: _clip(text.isEmpty ? p.title : text, 500),
     granth: _clip(p.granthTitle, 120),
   );
 }
+
+/// Index key of a non-numeric (VIP `vip_p_*`) praman at document [d]: unique and negative, so it
+/// never clashes with a PHP id and two VIP pramans never collapse onto the same key.
+int surrogateVipId(int d) => -(d + 2);
 
 List<RawDoc> rawDocsOf(List<Praman> pramans) => [
       for (final p in pramans) [p.id, p.topicTitle, p.description, p.title, p.granthTitle, p.granthAuthor],
@@ -377,9 +382,11 @@ class Retriever {
     if (_ix != null && _version == version) return Future.value(_ix!);
     if (_building != null && _version == version) return _building!;
     _version = version;
-    _byId
-      ..clear()
-      ..addEntries([for (final p in pramans) MapEntry(int.tryParse(p.id) ?? -1, p)]);
+    _byId.clear();
+    for (var i = 0; i < pramans.length; i++) {
+      final p = pramans[i];
+      _byId[int.tryParse(p.id) ?? surrogateVipId(i)] = p;
+    }
     final docs = rawDocsOf(pramans);
     final f = compute(buildIndexFromMaps, docs).then((ix) {
       if (_version == version) _ix = ix;

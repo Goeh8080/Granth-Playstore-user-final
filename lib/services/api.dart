@@ -11,6 +11,9 @@ const kNativeOrigin = 'https://granth-prabandhan.wnmsolutions.com';
 const kWebOrigin = 'https://granth-admin.vedpuran8090.workers.dev/web-proxy';
 String get kOrigin => kIsWeb ? kWebOrigin : kNativeOrigin;
 
+/// VIP media origin (same Worker on every platform).
+const kVipMediaOrigin = 'https://granth-admin.vedpuran8090.workers.dev';
+
 /// Share links (Nov 2026: own domain). Old granth.grok.me links still open (router + manifest).
 /// The web build shares its own address (e.g. https://granth.wnmsolutions.com/open?id=…).
 ///
@@ -43,6 +46,23 @@ const kDefaultAppShareUrl = kClosedTestingUrl;
 final RegExp _mediaPath = RegExp(r'^(granths|uploads)/[A-Za-z0-9_.-]+$');
 
 /// Same rules as `Kt()` in the web bundle: only `granths/…` and `uploads/…` are images.
+final RegExp _vipMediaPath = RegExp(r'^vip/media/.+$');
+
+/// VIP media key (`vip/media/<key>`) from a Worker URL or path, else null.
+String? vipMediaPath(String? input) {
+  if (input == null) return null;
+  var t = input.trim();
+  if (t.isEmpty) return null;
+  if (t.startsWith('http://') || t.startsWith('https://')) {
+    final u = Uri.tryParse(t);
+    if (u == null) return null;
+    t = u.path;
+  }
+  t = t.replaceFirst(RegExp(r'^/+'), '');
+  if (t.contains('..')) return null;
+  return _vipMediaPath.hasMatch(t) ? t : null;
+}
+
 String? mediaPath(String? input) {
   if (input == null) return null;
   var t = input.trim();
@@ -53,10 +73,15 @@ String? mediaPath(String? input) {
     t = u.path;
   }
   t = t.replaceFirst(RegExp(r'^/+'), '');
-  return _mediaPath.hasMatch(t) ? t : null;
+  if (_mediaPath.hasMatch(t)) return t;
+  // VIP (Limited) Granth pictures: served by the admin Worker itself (`/vip/media/<key>`).
+  if (!t.contains('..') && _vipMediaPath.hasMatch(t)) return t;
+  return null;
 }
 
-String mediaUrl(String path) => '$kOrigin/$path';
+/// Where a picture is fetched from. VIP media lives on the admin Worker with CORS `*`, so the
+/// web build loads it directly (never through `/web-proxy`).
+String mediaUrl(String path) => path.startsWith('vip/media/') ? '$kVipMediaOrigin/$path' : '$kOrigin/$path';
 
 /// `ge()` — share link used by the original app.
 String shareLink(String kind, String id) => id.isEmpty ? 'granth://open' : '$kShareBase?${kind == 'praman' ? 'id' : kind}=${Uri.encodeComponent(id)}';

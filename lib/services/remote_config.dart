@@ -680,7 +680,22 @@ class RemoteConfig extends ChangeNotifier {
   }
 
   /// Boot: apply the saved config (checked again — a damaged / tampered file is dropped).
+  /// Login gate: [load] (the saved config, which carries `ui.login_required`) has begun /
+  /// finished. A boot timeout can let the first frame draw before it finishes.
+  bool bootLoadStarted = false;
+  bool bootLoaded = false;
+
   Future<void> load() async {
+    bootLoadStarted = true;
+    try {
+      await _loadSaved();
+    } finally {
+      bootLoaded = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadSaved() async {
     final early = _booting;
     try {
       final text = await Store.I.readText(fileName);

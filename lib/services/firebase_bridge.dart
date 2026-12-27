@@ -123,10 +123,25 @@ class FirebaseBridge extends ChangeNotifier {
 
   /// One shared start-up: every caller (main, the sign-in button) waits for the same run; a
   /// failed run is tried again on the next call.
+  /// Login gate: true once start-up has checked the cached account against Firebase Auth
+  /// (or given up), and true once a start-up run has begun. Until then a cached "signed in"
+  /// may still turn into "signed out", so the gate does not mount HomeShell on it.
+  bool authSettled = false;
+  bool authInitStarted = false;
+
+  void _settleAuth() {
+    if (authSettled) return;
+    authSettled = true;
+    notifyListeners();
+  }
+
   Future<void> init() {
+    authInitStarted = true;
     if (ready) return Future<void>.value();
     return _initRun ??= (debugInit != null ? debugInit!() : _initOnce()).whenComplete(() {
       if (!ready) _initRun = null;
+      // Web restores the Firebase user asynchronously (see _initWeb); it settles there.
+      if (!kIsWeb || !ready) _settleAuth();
     });
   }
 
@@ -832,6 +847,7 @@ class FirebaseBridge extends ChangeNotifier {
         if (u == null && _account != null) await _setAccount(null);
         if (u != null && u.email != null) await _setAccount(AccountInfo(email: u.email!, name: u.displayName ?? '', photo: u.photoURL ?? ''));
       } catch (_) {}
+      _settleAuth();
       notifyListeners();
     }());
     notifyListeners();

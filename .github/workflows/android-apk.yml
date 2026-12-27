@@ -302,3 +302,85 @@ jobs:
           path: dist/Granth-Windows-${{ env.GRANTH_VERSION }}-Setup.exe
           archive: false
           if-no-files-found: error
+
+  # Dec 13: the same repo also builds the WEB app (Granth-Web merged in) and deploys it to
+  # Firebase Hosting (granth-management, live channel → granth-management.web.app /
+  # granth.wnmsolutions.com). Separate job: never blocks the Android / Windows files above.
+  # Web-only behaviour is chosen in code with kIsWeb (usage tracking with platform:web, Google popup login,
+  # iframe PDFs / YouTube, Worker CORS proxy). The Firebase web config comes from secrets.
+  web:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Build web (release, icon tree-shaking on, no source maps)
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+        run: |
+          set +x
+          # Usage tracking (CONTRACT §46): /presence/* needs X-App-Key, so the web build gets the same
+          # APP_KEY secret as the Android build (an identifier, compiled in; never printed).
+          appkey_args=""
+          if [ -n "$APP_KEY" ]; then
+            printf '{"APP_KEY":"%s"}' "$APP_KEY" > "$RUNNER_TEMP/dd.json"
+            appkey_args="--dart-define-from-file=$RUNNER_TEMP/dd.json"
+          fi
+          flutter build web --release --no-source-maps $appkey_args \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"
+          # Nothing debug-only is shipped (smaller download on 4G).
+          find build/web -name '*.map' -delete
+          # Hidden web files (LiteSpeed SPA rewrite + Android App Links) always ship with the build.
+          mkdir -p build/web/.well-known
+          cp web/.htaccess build/web/.htaccess
+          cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
+          # Offline service worker (Dec 14): stamp this build into sw.js, so every release is a new
+          # worker (fresh app-shell cache, old ones removed). Saved pages (granth-media-v1) stay.
+          BUILD_ID="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
+          sed -i "s/__GRANTH_BUILD__/${BUILD_ID}/" build/web/sw.js
+          grep -q "granth-shell-v2-' + BUILD" build/web/sw.js
+          grep -q "${BUILD_ID}" build/web/sw.js
+          # Flutter's own worker must not be registered over sw.js (custom flutter_bootstrap.js).
+          grep -q "no Flutter service worker" build/web/flutter_bootstrap.js || { echo "custom web/flutter_bootstrap.js was not used" >&2; exit 1; }
+          # Public pages for Google OAuth verification + the bundled मंगलाचरण (precached by sw.js).
+          for f in sw.js about/index.html about/logo.png privacy/index.html terms/index.html assets/assets/brand/aarti/manglacharan.m4a .htaccess .well-known/assetlinks.json; do
+            test -s "build/web/$f" || { echo "missing build/web/$f" >&2; exit 1; }
+          done
+          du -sh build/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: granth-web
+          path: build/web
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Check optional Hosting secret
+        id: hosting
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$SA" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Deploy to Firebase Hosting (live)
+        if: steps.hosting.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: granth-management

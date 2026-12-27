@@ -4,6 +4,7 @@
 /// Back on the app's first screen, so it leaves the app.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -56,7 +57,12 @@ class LoginGate extends StatefulWidget {
 
 class _LoginGateState extends State<LoginGate> {
   bool _skipped = false;
-  bool get _show => LoginGate.enabled && !FirebaseBridge.I.signedIn && (LoginGate.required || (!LoginGate.seen && !_skipped));
+
+  /// Longest the gate waits for the saved settings / config / Firebase auth check before it
+  /// decides with whatever is known (a stuck disk or network must never hold the app).
+  static const _maxHold = Duration(milliseconds: 2500);
+  Timer? _holdTimer;
+  bool _holdOver = false;
 
   @override
   void initState() {
@@ -64,6 +70,10 @@ class _LoginGateState extends State<LoginGate> {
     FirebaseBridge.I.addListener(_auth);
     RemoteConfig.I.addListener(_cfg);
     Store.I.adopted.addListener(_cfg);
+    _holdTimer = Timer(_maxHold, () {
+      _holdOver = true;
+      if (mounted) setState(() {});
+    });
   }
 
   void _cfg() {
@@ -72,6 +82,7 @@ class _LoginGateState extends State<LoginGate> {
 
   @override
   void dispose() {
+    _holdTimer?.cancel();
     FirebaseBridge.I.removeListener(_auth);
     RemoteConfig.I.removeListener(_cfg);
     Store.I.adopted.removeListener(_cfg);
@@ -96,23 +107,47 @@ class _LoginGateState extends State<LoginGate> {
     if (mounted) setState(() => _skipped = true);
   }
 
+  /// Start-up inputs not known yet: the saved settings (account, "seen", terms) are still
+  /// opening, the saved config (ui.login_required) is still being read, or Firebase has not
+  /// yet confirmed a cached sign-in. Only waits for steps that actually started.
+  bool get _waiting {
+    if (_holdOver || !LoginGate.enabled) return false;
+    if (!Store.I.persistent) return true;
+    final rc = RemoteConfig.I;
+    if (rc.bootLoadStarted && !rc.bootLoaded) return true;
+    final fb = FirebaseBridge.I;
+    if (fb.signedIn && fb.authInitStarted && !fb.authSettled) return true;
+    return false;
+  }
+
+  bool get _show => LoginGate.enabled && !FirebaseBridge.I.signedIn && (LoginGate.required || (!LoginGate.seen && !_skipped));
+
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 320),
-    child: _show
-        ? LoginPage(key: const ValueKey('login-page'), onSkip: LoginGate.required ? null : _done)
-        : LoginGate.needsTerms
-        ? TermsPage(
-            key: const ValueKey('terms-page'),
-            terms: RemoteConfig.I.uiTerms,
-            onAccept: () {
-              LoginGate.acceptTerms(RemoteConfig.I.uiTerms.version);
-              setState(() {});
-            },
-            onDecline: () => FirebaseBridge.I.signOut(),
-          )
-        : KeyedSubtree(key: const ValueKey('login-passed'), child: widget.child),
-  );
+  Widget build(BuildContext context) {
+    // Exactly one screen is mounted at a time (no cross-fade stack), and HomeShell is never
+    // built while the login page is showing or while start-up is still deciding.
+    if (_show) {
+      return LoginPage(key: const ValueKey('login-page'), onSkip: LoginGate.required ? null : _done);
+    }
+    if (_waiting) {
+      return ColoredBox(
+        key: const ValueKey('login-gate-wait'),
+        color: Theme.of(context).scaffoldBackgroundColor,
+      );
+    }
+    if (LoginGate.needsTerms) {
+      return TermsPage(
+        key: const ValueKey('terms-page'),
+        terms: RemoteConfig.I.uiTerms,
+        onAccept: () {
+          LoginGate.acceptTerms(RemoteConfig.I.uiTerms.version);
+          setState(() {});
+        },
+        onDecline: () => FirebaseBridge.I.signOut(),
+      );
+    }
+    return KeyedSubtree(key: const ValueKey('login-passed'), child: widget.child);
+  }
 }
 
 const _gLogo =
